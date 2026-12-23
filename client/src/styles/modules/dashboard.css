@@ -205,6 +205,47 @@
   }
 }
 
+/* ------------------------------------------------------- summary sections */
+
+/*
+ * One block per section the server included. A section that carries a single count is one row and
+ * needs no heading — the row's own label says what it is. A section that carries a breakdown gets a
+ * heading, because three bare numbers stacked under each other would be unreadable.
+ */
+.summary-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+}
+
+.summary-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+}
+
+.summary-section + .summary-section {
+  padding-top: var(--sw-space-3);
+  border-top: 1px solid var(--sw-border);
+}
+
+.summary-section__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sw-space-2);
+  margin: 0;
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.summary-section__note {
+  font-size: 11px;
+  font-weight: var(--sw-weight-regular);
+  color: var(--sw-text-subtle);
+}
+
 /* ------------------------------------------------------- summary omissions */
 
 /*
@@ -240,5 +281,97 @@
 .dashboard-panel__read-at {
   margin-top: var(--sw-space-3);
   font-size: 11px;
+  color: var(--sw-text-subtle);
+}
+
+/* --------------------------------------------------------------- summary tiles */
+
+/*
+ * The KPI reading: one card per section, the section's first row as the headline number. It exists
+ * because a dashboard's hierarchy is a product decision — an operations manager reads one number as
+ * the whole page, an administrator reads seven — and the same server sections can be read either way
+ * without moving a single figure out of the module that owns it.
+ */
+.summary-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  gap: var(--sw-space-3);
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface);
+}
+
+.summary-tile__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sw-space-2);
+  margin: 0;
+  font-size: var(--sw-text-xs);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.summary-tile__note {
+  font-size: 10.5px;
+  font-weight: var(--sw-weight-regular);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--sw-text-subtle);
+}
+
+.summary-tile__value {
+  font-size: 26px;
+  font-weight: var(--sw-weight-semibold);
+  line-height: 1.15;
+  color: var(--sw-text);
+}
+
+a.summary-tile__value:hover {
+  color: var(--sw-accent);
+  text-decoration: underline;
+}
+
+.summary-tile__label {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--sw-text-muted);
+}
+
+.summary-tile__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--sw-space-2) 0 0;
+}
+
+.summary-tile__fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sw-space-2);
+  font-size: 11.5px;
+  color: var(--sw-text-muted);
+}
+
+.summary-tile__fact dd {
+  margin: 0;
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.summary-tile__source {
+  margin: var(--sw-space-2) 0 0;
+  font-size: 10.5px;
   color: var(--sw-text-subtle);
 }

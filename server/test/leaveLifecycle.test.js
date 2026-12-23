@@ -721,6 +721,36 @@ test('a request that crosses the year boundary is charged to each year, and the 
   assert.equal(after2027.pendingDays, 3)
 })
 
+test('two requests booked for a later year receive two different numbers', async () => {
+  const { service, accrual } = harness()
+
+  // The number is stamped with the year the request is created in, and both of these are created in
+  // 2026 for 2027. Numbering that looked at the 2026 rows could not see the first one, so the second
+  // reported a collision against it and no request could be filed for a later year after the first.
+  await accrual.recordOpeningBalance({
+    user: HR_USER,
+    actor: HR_ACTOR,
+    employeeId: LEAVE_EMPLOYEE.standard,
+    leaveTypeId: LEAVE_TYPE.annual,
+    periodYear: 2027,
+    days: 10,
+  })
+
+  const first = await service.create({
+    employeeId: LEAVE_EMPLOYEE.standard,
+    actor: ACTOR,
+    input: range('2027-01-05', '2027-01-06'),
+  })
+  const second = await service.create({
+    employeeId: LEAVE_EMPLOYEE.standard,
+    actor: ACTOR,
+    input: range('2027-02-02', '2027-02-03'),
+  })
+
+  assert.match(first.application.applicationNumber, /^LV-2026-\d{6}$/)
+  assert.equal(second.application.applicationNumber, 'LV-2026-000002')
+})
+
 test('cancelling a request that crosses the year boundary releases both years', async () => {
   const { service, accrual, db, ledger } = harness()
   await grantBalance(accrual, 5)

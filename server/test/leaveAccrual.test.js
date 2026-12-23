@@ -3,6 +3,7 @@ import test from 'node:test'
 import { createFakeDb } from './support/fakeDb.js'
 import {
   APPROVER,
+  DEPARTMENT,
   LEAVE_EMPLOYEE,
   LEAVE_POLICY,
   LEAVE_TYPE,
@@ -12,6 +13,7 @@ import {
   leaveSeed,
   leaveTypeRow,
 } from './support/leaveFixtures.js'
+import { randomUUID } from 'node:crypto'
 import { createLeaveAccrualService } from '../src/services/leaveAccrual.service.js'
 import { createLeaveLedgerService } from '../src/services/leaveLedger.service.js'
 import { createAuditService } from '../src/services/audit.service.js'
@@ -84,6 +86,64 @@ test('a run in March credits February, prorated to the hire date, and is idempot
     (await ledger.history(db, { employeeId: LEAVE_EMPLOYEE.standard, leaveTypeId: LEAVE_TYPE.annual, periodYear: 2026 })).entries.length,
     1,
   )
+})
+
+test('an employee policy assignment outranks the scope-matched policy in the run', async () => {
+  // The assigned policy is deliberately less specific (it names a department the employee is not in),
+  // so it can only win through the assignment. Before the fix the run read the scope rows alone and
+  // credited 1.75 to somebody the product had assigned a 3-day policy — the same employee the request
+  // screens resolve through the assignment.
+  const { db, ledger, accrual } = harness({
+    seed: {
+      employee: [
+        {
+          id: LEAVE_EMPLOYEE.standard,
+          employeeNumber: 'EMP-0001',
+          userId: USER.subject,
+          gender: 'FEMALE',
+          departmentId: null,
+          branchId: null,
+          employmentTypeId: null,
+          hireDate: dateValue('2026-01-05'),
+          terminationDate: null,
+          isActive: true,
+        },
+      ],
+      leavePolicy: [
+        leavePolicyRow({ entitlementUnit: 'CALENDAR_DAY', accrualAmount: 1.75 }),
+        leavePolicyRow({
+          id: '00000000-0000-4000-8000-0000000000c1',
+          code: 'ANNUAL-OFFICE-EXEC',
+          version: 1,
+          departmentId: DEPARTMENT.id,
+          entitlementUnit: 'CALENDAR_DAY',
+          accrualAmount: 3,
+        }),
+      ],
+      employeeLeavePolicy: [
+        {
+          id: randomUUID(),
+          employeeId: LEAVE_EMPLOYEE.standard,
+          leavePolicyId: '00000000-0000-4000-8000-0000000000c1',
+          effectiveFrom: dateValue('2026-01-01'),
+          effectiveTo: null,
+          overrideReason: 'Executive entitlement agreed at offer stage',
+        },
+      ],
+    },
+  })
+
+  const result = await accrual.runMonthlyAccrual({ user: USER_CTX, actor: ACTOR, periodYear: 2026, periodMonth: 3 })
+
+  assert.equal(result.entries.length, 1)
+  assert.equal(result.entries[0].days, 3)
+
+  const balance = await ledger.balance(db, {
+    employeeId: LEAVE_EMPLOYEE.standard,
+    leaveTypeId: LEAVE_TYPE.annual,
+    periodYear: 2026,
+  })
+  assert.equal(balance.accruedDays, 3)
 })
 
 test('a month that has not ended is refused rather than part-accrued', async () => {

@@ -518,6 +518,16 @@ function matches(row, where, context = {}) {
         if (!found) return false
       }
 
+      if (Object.hasOwn(condition, 'startsWith')) {
+        const haystack = value === null ? '' : String(value)
+        const needle = String(condition.startsWith)
+        const found =
+          condition.mode === 'insensitive'
+            ? haystack.toLowerCase().startsWith(needle.toLowerCase())
+            : haystack.startsWith(needle)
+        if (!found) return false
+      }
+
       if (Object.hasOwn(condition, 'in') && !condition.in.includes(value)) return false
       if (Object.hasOwn(condition, 'gte') && compareValues(value, condition.gte) < 0) return false
       if (Object.hasOwn(condition, 'lte') && compareValues(value, condition.lte) > 0) return false
@@ -525,7 +535,8 @@ function matches(row, where, context = {}) {
       if (Object.hasOwn(condition, 'lt') && compareValues(value, condition.lt) >= 0) return false
 
       const unknown = Object.keys(condition).filter(
-        (operator) => !['not', 'contains', 'in', 'gte', 'lte', 'gt', 'lt', 'mode'].includes(operator),
+        (operator) =>
+          !['not', 'contains', 'startsWith', 'in', 'gte', 'lte', 'gt', 'lt', 'mode'].includes(operator),
       )
       if (unknown.length > 0) {
         throw new Error(`fakeDb: unsupported operator on "${key}": ${unknown.join(', ')}`)

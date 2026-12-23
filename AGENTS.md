@@ -24,7 +24,7 @@ docs/              backend and database documentation (kept in sync with code)
 ## Commands (run inside `client/`)
 
 - `npm run lint` — `oxlint`; **a warning is a defect**, the gate is "no output"
-- `npm test` — `node --test`; **377 tests**, no DOM and no browser. A bare `node --test` also
+- `npm test` — `node --test`; **615 tests**, no DOM and no browser. A bare `node --test` also
   executes `test/support/*.js` (shared helpers) as an empty file, which reports one extra "test";
   `node --test test/*.test.js` is the exact count
 - `npm run build` — production build; the dev-only `/__ui` gallery must be **absent** from
@@ -33,7 +33,10 @@ docs/              backend and database documentation (kept in sync with code)
 
 ## Commands (run inside `server/`)
 
-- `npm test` — full suite with `node --test` (no database required; uses `test/support/fakeDb.js`)
+- `npm test` — full suite with `node --test` (no database required; uses `test/support/fakeDb.js`).
+  The files that are *not* unit tests — the audit-log guards, RBAC provisioning, the concurrency
+  cases — reach for Prisma, so without `TEST_DATABASE_URL` they **fail rather than skip** (87 of them
+  at the time of writing). That is not a regression: `npm run test:db` is the gate that counts
 - `npm run test:db` — the same suite with `TEST_DATABASE_URL` set, behind a gate that fails if any
   database test skipped or fewer than 1284 tests passed. This is the CI gate; `npm test` is not
 - `node --test test/<file>.test.js` — one file; `--test-name-pattern="..."` to narrow
@@ -843,6 +846,20 @@ started with `sudo pg_ctlcluster 16 main start`; there is no `/etc/postgresql` a
 here, so that instruction is stale and the 17 cluster is the one to query. A test run that reports
 every database test "skipped" is usually missing `TEST_DATABASE_URL`, not pointed at a missing server.
 
+Reach both databases over the **socket**, not TCP: `sw_test` has no working password, so a
+`postgresql://sw_test:<password>@127.0.0.1:5432/...` URL fails the gate with `28P01 password
+authentication failed` on every database test, which reads like 88 broken suites rather than one stale
+credential. The URLs that work:
+
+```
+DATABASE_URL=postgresql://sw_test@localhost:5432/systems_workforce_dev?host=/tmp/pgsock
+TEST_DATABASE_URL=postgresql://sw_test@localhost:5432/systems_workforce_test?host=/tmp/pgsock&schema=public
+```
+
+Both live in `~/.config/systems-workforce/` (`test-database.env`, `600`) and are sourced, not exported
+by hand. With them, `npm run test:db` reports `1323 tests, 1321 pass, 2 skip, 0 fail` — the two skips
+are the suite's own "a DATABASE_URL is present, so the skip path does not apply" checks.
+
 ### Viewing the app from the preview URL
 
 The API is started by hand on port 12000 (`PORT=12000 npm start` in `server/`), the client dev server
@@ -880,3 +897,329 @@ history, and the report with totals, "needs attention", the by-status bars and t
   as `hashPassword`, `mustChangePassword` left as it was) so the documented credential works again.
   Nothing about it is committed; the value stays in that file.
 
+
+## Leave administration frontend (Phase 8)
+
+`client/src/modules/leave/` — nine routes over `api/leaveAdmin.js`, with the employee's own
+cancellation screen (`modules/ess/LeaveCancellationPage.jsx`) as the tenth reader of the same data.
+Verified against the live API as the bootstrapped administrator.
+
+- **Two pagings and one bare list.** `/leave/requests` pages (`{ applications, pagination }`) and
+  honours `status`, `leaveTypeId`, `employeeId`, `from`, `to` and `sort`; `/leave/queue` is
+  **cursor-based** (`{ applications, total, hasMore, nextCursor, truncated, pendingTotal }`) and takes
+  no page number; the cancellation queue pages under the key **`requests`**, not `data`, which is why
+  `LeaveCancellationsPage` builds its own `data` from `page.requests`. `/leave/types` is not paginated
+  (`?activeOnly`), and `/leave/policies?leaveTypeId` is not paginated either.
+- **The queue's `total` is the page size and `pendingTotal` the queue size.** Reading them the other
+  way round reports "1 waiting" as "1 of 1 page" and hides a backlog. A decision removes the row, so
+  the page is refetched rather than patched locally, and `nextCursor` is passed back untouched — it
+  carries microseconds the browser would round away (see the server section above).
+- **Permissions per screen, none inherited from the group.** Requests and the detail need
+  `leave.read`; the queue needs `leave.approve`; balances need `leave_balance.read` and its two dialogs
+  `leave_balance.update`; types and policies are *readable* on `leave.read` and their writes need
+  `leave_type.update`; the cancellation queue needs `leave.update`; accrual needs
+  `leave_accrual.execute`; reports mix `leave.read` (calendar, summary) with `leave_balance.read`
+  (payroll inputs, liability, which disclose what an employee still holds). A tab or a button the
+  account cannot use is not drawn, not drawn-and-refused.
+- **The cancellation queue is `leave.update`, not `leave.approve`.** Deciding a cancellation cancels
+  the leave, which is exactly what the administrative `POST /leave/requests/:id/cancel` already needs,
+  so a `DEPARTMENT_MANAGER` approves leave and sees nothing here. `CancellationDecisionDialog` sends
+  `{ comment }` or `{}` — never `comment: null` — and re-reads the page after a decision.
+- **A row never prints a decision it does not have.** `formatInstant` answers an em dash for a missing
+  instant, so a draft request printed "Decided —" under its badge until `decisionMoment()` started
+  answering `null`; both row models share it. The cancellation payload nests the leave but not its
+  `entitlementUnit`, so those rows print a bare day count rather than calling calendar days working
+  ones.
+- **A balance is a cache and says so.** Every row prints `available` beside the ledger's derivation and
+  a verdict (`cacheConsistent`); a mismatch is a visible warning with both numbers, never a silent
+  "corrected" figure. `reconcile` on the accrual screen is the same check in table form, and it reports
+  rows that disagree rather than fixing them.
+- **An adjustment's `operationKey` is an idempotency key.** `BalanceDialogs` generates one per dialog
+  opening with `crypto.randomUUID()` and reuses it across retries inside that dialog: a regenerated key
+  turns a network retry into a second adjustment. Opening balances may omit it because the server
+  derives `OPENING-<year>`.
+- **The four accrual actions are confirms with a dry run first.** Run, carry-forward, expiry and
+  rebuild each offer a preview that calls the same endpoint with `dryRun: true`; rebuild is styled as
+  the destructive action it is. A month that has not ended is refused by the server, and the screen
+  starts at the last complete month.
+- **Statutory verification is its own dialog, never a field.** `POST /policies/:id/verify` needs
+  `leave_type.update` **and** `leave_balance.update` plus a reference; a form that offered `VERIFIED`
+  in a status select would let an officer claim a verification the catalogue cannot record.
+- **Reports stop at days.** Payroll inputs and liability print `boundary` and `note` verbatim so nobody
+  reads them as a payroll run; the window lives in the URL (`?from&to`, `?periodYear`) because a report
+  is quoted at other people.
+- **Navigation:** `LEAVE_ROUTES` feeds `src/access/navigation.js`, adding a "Leave administration"
+  group of seven items (the policies route is reached from the types screen, not the menu);
+  `access.test.js` checks every ready destination is a route the build declares, and
+  `capabilities.test.js` pins the exact ids each role sees — which now differ between
+  `SYSTEM_ADMIN` and `DEPARTMENT_MANAGER`, because leave screens name five different permissions.
+
+### Live verification (Phase 8)
+
+Walked all nine routes plus a request detail as the administrator: the requests list (five filters, a
+sortable header, the decision badges), the cursor queue with its one waiting application, the
+cancellation queue with a real `PENDING` request, the balances statement for SW-0002 (annual leave
+21 entitled + 1.75 accrued = 22.75 available, "agrees with the ledger"), the accrual screen with three
+reconciled rows, the types and policies screens, the four reports, and the detail page with its day
+rows. The cancel decision dialog was opened and dismissed, not submitted: the seeded pending request is
+the only one in the dev database and any decision would consume it.
+
+Two defects were found this way and fixed: the duplicate `CANCELLATION_STATUS_LABELS` export in
+`viewModel.js` that broke `oxlint`, and "Decided —" under draft rows on both the requests list and the
+cancellation queue. Phase 7's schedule screens are untouched by this phase; `git status` shows no file
+under `modules/schedule/`, `app/routes/scheduleRoutes.jsx` or `api/schedule.js` modified.
+
+## Employee self-service redesign frontend (Phase 10)
+
+`client/src/modules/ess/` — the 11 self-service screens rebuilt on the design system. The URLs
+(`src/ess/paths.js`), the view models (`src/ess/viewModel.js`), the API modules and the ownership
+guards are all unchanged: this phase is rendering only, so a regression is a regression in a screen.
+
+- **A screen is a stack of `Card`s in the shared page skeleton.** The title and description are the
+  route's, drawn by the shell; the page itself renders `org-page` (the same stack organisation and
+  leave use) and one `Card` per concern — a form, a table, a set of facts. The module no longer ships
+  its own panel, table, badge or button styling: `styles/ess.css` is deleted and
+  `styles/modules/ess.css` holds only what is genuinely self-service (the punch panel, the weekly
+  pattern, the notification rule, the module's own page hints). `test/essRedesign.test.js` fails if a
+  screen reintroduces its own primitive markup, if a status is carried by colour alone, or if the
+  retired sheet comes back.
+- **Statuses map onto a tone, they do not pick a colour.** `modules/ess/statusTone.js` answers
+  `success`/`warning`/`danger`/`info`/`neutral` for every code the server sends — attendance states,
+  request and document lifecycles, cancellation states — and answers `neutral` for one it does not
+  know. The label always comes with it, so a badge is never colour-only. Labels stay in the view
+  models; the tone file holds the mapping and nothing else.
+- **The states are the design system's, chosen in one place.** `EssStates.jsx` keeps `EssLoading`,
+  `EssFailure` and `EssEmpty` as the only three, built on `Skeleton`, `ErrorState` and `EmptyState`, so
+  a self-service read that fails looks like every other failed read. `403` still maps to "this account
+  is not linked to an employee record" (§ESS-02) and that wording stays inside ESS.
+- **Feedback survives the refetch it triggers, and there is only one of it.** A write re-reads the
+  page, which unmounts the table that hosted the confirmation, so the notice lives on the page, not
+  on the row component. `/employee/corrections` goes further and holds a single notice tagged with
+  the card that should print it, because it has two writers: without that, a successful withdraw
+  left the earlier "sent for approval" confirmation sitting in the form while the list printed its
+  own. Both defects were found by walking the screen.
+- **A column header names what the column holds.** The `/employee/requests` list mixes leave and
+  corrections; the day column is empty for every leave row, so it is headed "Day", not "Working day".
+- **Lists keep the paging and filtering the endpoints have.** Requests, documents, change requests,
+  cancellations and the inbox use `DataTable` with `FilterBar`, `PaginationBar` and the filters the
+  endpoints already take; no screen sorts or filters in the browser what the server can filter. A
+  table that has no rows still shows its paging bar, as the administrative tables do.
+- **The shell is not this module's to change.** ESS adds no navigation of its own: `ENTITY_ROUTES`
+  in `access/navigation.js` already lists the `/employee/**` destinations, and `capabilities.test.js`
+  pins the ids an employee sees. A new self-service screen is added to `src/app/router.jsx` and
+  `src/ess/paths.js` in that order.
+
+### Live verification (Phase 10)
+
+Walked all 11 screens in a browser as `grace.hopper` (a linked employee with no role): the dashboard
+hero and the day's facts, attendance with a real check-in recorded ("Checked in", the history row
+arriving as a missing punch), the schedule with its weekly pattern and 14 resolved days, a correction
+sent and then withdrawn, the requests list (8 rows, both types) and a leave detail with its approval
+steps, documents, the profile, the change-request form's field errors, a cancellation request
+withdrawn, and the inbox with one notification marked read. The write paths were exercised against
+the running server, so the demo database now carries one withdrawn draft leave, one withdrawn
+correction, one withdrawn cancellation and today's attendance record.
+
+Two defects were found this way and fixed: the corrections table dropped its withdraw confirmation
+when the page refetched around it, and the requests table headed a leave row's empty day column
+"Working day". Phase 7's schedule screens and phase 8's leave screens are untouched by this phase.
+
+## People module — profile change review queue (post Phase 10)
+
+`client/src/modules/people/` — the reviewer's side of ESS-06, moved out of `modules/ess`. The
+employee's own screen stays where it was (`/employee/profile/change-requests`,
+`modules/ess/ProfileChangeRequestsPage.jsx`, no permission, own record only); what moved is the queue
+that reads *other people's* requests and needs `employee.update`. Two audiences with different
+authority do not belong in one module, and the roadmap had already reserved `/people/profile-changes`
+for it (Phase 6 table). Phase 7's schedule screens and Phase 8's leave screens are untouched.
+
+- **Three prefixes, no overlap.** `/employee/**` is self-service, `/employees` is the directory (the
+  employee module's read), `/people` is the review surface. `modules/people/paths.js` owns the last
+  one and `app/routes/peopleRoutes.jsx` is spread into `src/app/router.jsx` beside the other area
+  tables; the navigation entry (`profile-changes`, group *People*, permission `employee.update`)
+  points at the same constant, so `access.test.js` can prove the destination is a declared route.
+- **The queue is a page, not a cursor.** `GET /profile-change-requests` returns
+  `{ requests, pagination }` — the array key is `requests`, the same quirk as the leave cancellation
+  queue — and takes `status` and `fieldKey` only. It orders by submission, oldest first, and accepts
+  **no `sort`**, so no header is a button: a sortable column that changes nothing reads as a broken
+  table. `useList` keeps the filters in the URL, and a blank filter is omitted rather than sent empty.
+- **No employee identifier is in the payload.** `toReview` sends `employee.employeeNumber` and
+  `employee.name`, no id (the reviewer may not be allowed to read the record), so the employee cell
+  is text and not a link. A screen that made it a link would be performing a second read it cannot
+  justify.
+- **The client's field list is the server's list.** `modules/people/constants.js` mirrors
+  `PROFILE_CHANGE_FIELD_KEYS` and `PROFILE_CHANGE_FIELDS[key].label`, and
+  `test/peopleProfileChanges.test.js` imports the server module and compares, so a field added on one
+  side fails the client suite instead of printing a raw enum. A field the client has not been taught
+  still prints the label the server sent.
+- **The state filter offers only what the endpoint accepts**: `PENDING`, `APPROVED`, `REJECTED`.
+  `CANCELLED` belongs to the employee's list and never reaches this queue; offering it would be a
+  filter that always answers with an empty table.
+- **A filter list carries no blank entry.** `FilterBar` renders the "everything" option from the
+  filter's `placeholder`, so an `{ value: '', label: … }` in `PROFILE_CHANGE_STATUS_OPTIONS` or
+  `PROFILE_CHANGE_FIELD_OPTIONS` puts two of them in the same select. The test asserts neither list
+  has one.
+- **A closed row shows its decision, not an empty cell.** Open rows get *Apply the change* / *Reject
+  the change*; a decided row prints the `decisionComment` (or "No comment given") and either
+  "Applied <when>" or "Record unchanged". Before, both actions were hidden on a decided row and the
+  column rendered nothing, which left the reviewer's own comment unreadable anywhere in the product.
+- **A stale approval is refused, and the dialog says so.** The server re-checks the field rule and the
+  value on record at the moment of the decision; a request whose current value no longer matches
+  answers `409` and `DecisionDialog` prints it under *Cannot continue* with the instruction to review
+  and resubmit. Do not retry or patch the row locally.
+- **The dashboard's planned panel is gone, because nothing is planned.** Every area with an endpoint
+  now has a screen, so `plannedItems()` is empty and `DashboardPage` draws no "Waiting on the
+  backend" panel; `dashboard.test.js` still pins `model.planned.length === plannedItems().length`, so
+  the panel returns the moment a planned entry does.
+
+### Live verification (post Phase 10)
+
+Walked `/people/profile-changes` in a browser against the running API as an administrator, with three
+requests seeded for the demo employees (one approved, two pending). Verified: the *People* group and
+its *Profile changes* entry, the breadcrumb, the two filters through the URL
+(`?status=PENDING&fieldKey=ADDRESS_CITY` narrowed three rows to one and showed *Clear filters*), the
+paging bar ("1–1 of 1"), and the approve dialog — who and which field, the consequence sentence, the
+diff (`Manchester → Leeds`), the reason, the optional comment with its counter.
+
+The approval was submitted for real: the queue refetched, the row left the pending view, and under
+`?status=APPROVED` it printed `Approved` / `Decided 23 Dec 2026` / the comment / `Applied 23 Dec
+2026`; Grace's `hr_employee_address.city` is now `Leeds`. The stale guard was also seen for real: the
+seeded request claimed `Manchester` while the record had no address at all, and the dialog answered
+*Cannot continue — the value on record changed after this request was submitted*.
+
+Two defects were found this way and fixed: the state and detail filters each carried a second blank
+entry (FilterBar supplies one), and the Decision column was empty on every decided row.
+
+The verification session used a throwaway `SYSTEM_ADMIN` user created by SQL and soft-deleted
+afterwards (the audit log is append-only, so the row stays as history); the documented demo
+administrator credential was not typed anywhere. The demo database keeps the three requests and
+Grace's address row.
+
+## Role-aware landing dashboards (Phase 4 closure)
+
+Every role gets its own landing screen, and the screen is chosen from a single table rather than from
+whatever component happened to render first:
+
+| Route | Screen | Audience |
+| --- | --- | --- |
+| `/admin/dashboard` | `AdminDashboard` | `SYSTEM_ADMIN` |
+| `/hr/dashboard` | `HrAdminDashboard` | `HR_ADMIN` |
+| `/hr-manager/dashboard` | `HrManagerDashboard` | `HR_MANAGER` |
+| `/operations/dashboard` | `OperationsDashboard` | `OPERATIONS_MANAGER` |
+| `/department/dashboard` | `DepartmentDashboard` | `DEPARTMENT_MANAGER` |
+| `/employee/dashboard` | `EmployeeDashboard` | any account that owns an employee record |
+| `/dashboard` | `DashboardAccessPage` | everything else |
+
+- **One resolution, three consumers.** `client/src/access/dashboards.js#resolveDashboard` answers
+  "which landing screen belongs to this account", and the router guard, the sidebar's `Dashboard`
+  link and the `LandingPage` all read that answer. Two roles at the same priority resolve to nothing
+  rather than to a guess: a conflict is reported, not ranked. Paths live in
+  `modules/dashboard/paths.js` (`DASHBOARD_ROUTES`) so a rename is one edit.
+- **Self-service is ownership-based, not role-based.** `hasEmployeeRecord === true` puts an account on
+  `/employee/dashboard`, `false` on the role dashboard, and `undefined` (the session has not said yet)
+  on neither — the guard waits. A role holder without a record must not be shown an ESS workspace, and
+  an employee who also holds a role keeps the workspace.
+- **Each dashboard is behind its own guard.** `RequireDashboard` takes the audience it belongs to, and
+  opening another audience's URL redirects to your own dashboard (verified: `ops.manager` on
+  `/admin/dashboard` lands on `/operations/dashboard`). Deep links survive sign-in through
+  `location.state.from`, except `/login` and the dashboard routes themselves, which are never a
+  destination — otherwise signing in would bounce the reader a second time.
+- **`/dashboard` is a real answer, not a placeholder.** No role and no record, an unknown role, or an
+  unresolvable conflict all land there, with what the account is and every destination it can reach.
+  `LandingPage`, `NotFound` and `AccessDenied` all point at it, so "go home" is safe for any session.
+  It does not link to itself.
+- **Navigation is one registry.** `access/navigation.js` lists the groups and the permission each
+  screen asks for; the sidebar, the dashboard quick links and the neutral page all render from it, so
+  a screen can never be reachable from one surface and hidden from another. Group order follows the
+  role's emphasis (People first for HR, Time first for operations) and the `Dashboard` item always
+  points at the resolved dashboard.
+- **A scope sentence is written once.** `viewModel.js#describeScopes` turns a scope list into
+  "everywhere" / "3 departments"; `scopeSummary` already stores that sentence. Calling the describer
+  over `entry.scopes` printed "No scope recorded" on two dashboards, so
+  `test/dashboardRoles.test.js` now pins both the value and the absence of the second call.
+
+`client/test/dashboardRoles.test.js` covers the resolution table, the guards per audience, the
+unreadable-capability payload, the conflict rule, and `describeSummary`'s selection handling.
+
+### Repeating the manual acceptance pass
+
+The dev database now holds one throwaway account per role plus a role-less one; the credentials are in
+`~/.config/systems-workforce/demo-roles.env` (outside the repo, `600`). Sign in through the preview
+host — writes must go through the preview origin, not `localhost:12001`, or CSRF and `Origin` fail.
+What each screen showed when the pass last ran:
+
+- `admin@systems-workforce.test` → `/admin/dashboard`, 7 of 7 sections, 44 permissions, the
+  platform-administration areas: the organisation default for a `SYSTEM_ADMIN` account.
+- `hr.admin` → `/hr/dashboard`, 7 of 7 sections, four review queues, the HR-only areas
+  (types and policies, balances, accrual runs).
+- `hr.manager` → `/hr-manager/dashboard`, 7 of 7, the four queues it decides, reads only elsewhere.
+- `dept.manager` → `/department/dashboard`, 5 of 5, scope sentence "Department manager: everywhere"
+  (this account's assignment is `GLOBAL`, so it reads the whole workforce).
+- `ops.manager` → `/operations/dashboard`, **1 of 1** sections: today's attendance only, with no
+  cascade of permission notices, because the page asks for that one section.
+- `no.role` → `/dashboard`, "No role dashboard for this account" and no destinations.
+- `grace.hopper` → `/employee/dashboard` unchanged, so the Phase 10 ESS screens did not regress.
+
+## Role-aware dashboard — the summary section model (Phase 4)
+
+`server/src/services/dashboard.service.js` composes `GET /dashboard/summary` from seven sections, in a
+fixed order, each read through the service that owns the screen behind the count and each gated by
+that screen's permission: `workforce` (`employee.read`), `attendanceToday` (`attendance.read`),
+`leave` (`leave.approve`), `leaveCancellations` (`leave.update`), `attendanceCorrections`
+(`attendance.approve`), `profileChanges` (`employee.update`), `leaveBalances`
+(`leave_balance.read`). The client (`modules/dashboard/SummaryPanel.jsx` over `describeSummary`)
+renders in the order it receives and never sorts, so a new section is a server change plus one label.
+
+- **The role matrix is the permission list, not a role list.** No section asks "is this an HR
+  manager"; each asks for a permission. Adding a role therefore needs no dashboard change, and a role
+  removed from the resolver closes its sections automatically.
+- **`attendanceCorrections` is the deliberate exception.** Its queue is readable with
+  `attendance.read`, but the section counts work waiting for a *decision*, so it is offered only with
+  `attendance.approve`. The corollary is visible in the browser: an operations manager reaches the
+  corrections screen from navigation while the dashboard does not count it, and gets today's
+  attendance instead. Do not "fix" the mismatch by downgrading the gate — a count nobody can act on is
+  the thing the section is for.
+- **A refusal is never a zero.** Three distinct reasons (`PERMISSION_NOT_HELD`, `FORBIDDEN`,
+  `UNAVAILABLE`) each print their own sentence, a real `0` prints `0`, and the omitted sections are
+  named under one explanation rather than one card each. `client/test/dashboardSummary.test.js` pins
+  both halves.
+- **Today's attendance is the server's day.** The section calls the attendance report with
+  `{ from: businessDate, to: businessDate, groupBy: 'status' }` using the server-resolved business
+  date and returns it as `date`, so the panel prints the day it counted. Never take the date from the
+  browser.
+- **Queue sections read one row and a total.** They keep LM-R4's shape (`truncated`, `hasMore`,
+  `limit`, `candidates`, `pendingTotal`, `nextCursor`), and the cursor comes from the raw projection,
+  not the hydrated row.
+- **No employee identifier leaves the endpoint.** Names, numbers and proposed values stay on the
+  screens that are allowed to read the record; `server/test/integration/dashboardSummary.test.js`
+  asserts the payload carries none.
+
+### Restarting the API after a server edit
+
+The dev API is started by hand (`node src/index.js`) and does **not** watch files. A browser
+verification that disagrees with a passing test usually means the process is serving the previous
+build: restart it and re-check before believing either. Keep its environment when restarting —
+`/proc/<pid>/environ` holds `PORT`, `DATABASE_URL` and the rest.
+
+### Provisioning the five system roles for verification
+
+The demo seed has one administrator and one linked employee, so verifying the role matrix needs
+throwaway accounts. Four of them already exist for the dashboard pass — see
+`~/.config/systems-workforce/demo-roles.env` and "Repeating the manual acceptance pass" below —
+so this section is for a clean rebuild of them: Insert the user with a real Argon2id hash, then assign the role with an explicit
+enum cast — `scope_type` is `ScopeType` and a bare string literal fails:
+
+```sql
+INSERT INTO auth_user_role_assignment
+  (user_id, role_id, scope_type, department_id, branch_id, effective_from)
+VALUES ($1, (SELECT id FROM auth_role WHERE code = 'DEPARTMENT_MANAGER'),
+        'DEPARTMENT'::"ScopeType", $2, NULL, now());
+```
+
+`ck_auth_user_role_assignment_scope` decides which scope columns a type may set. Revoke and
+soft-delete the accounts when the run ends (`deleted_at`, `is_active = false`, a dead
+`password_hash`, sessions and assignments deleted), and check that sign-in now answers `401`.
+
+Two departments in `server/test/integration/dashboardSummary.test.js` cover the scope-filtered case the
+demo data cannot show: every seeded employee sits in `Engineering`, so a department-scoped manager
+reaches the whole workforce and looks identical to a global one.

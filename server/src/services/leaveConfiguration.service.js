@@ -135,7 +135,10 @@ export const LEAVE_POLICY_SEED = Object.freeze([
     carryForwardExpiryMonths: null,
     maxDaysPerRequest: 12,
     allowHalfDay: true,
-    requiresDocument: false,
+    // A threshold only says *when* the note is needed; the flag has to be on, which is also what the
+    // `chk_leave_policy_document` constraint requires. `documentRequired()` reads the threshold first,
+    // so a one-day absence still needs no note.
+    requiresDocument: true,
     documentRequiredAfterDays: 2,
   }),
   Object.freeze({
@@ -227,7 +230,10 @@ export const LEAVE_POLICY_SEED = Object.freeze([
     carryForwardExpiryMonths: null,
     maxDaysPerRequest: 12,
     allowHalfDay: true,
-    requiresDocument: false,
+    // A threshold only says *when* the note is needed; the flag has to be on, which is also what the
+    // `chk_leave_policy_document` constraint requires. `documentRequired()` reads the threshold first,
+    // so a one-day absence still needs no note.
+    requiresDocument: true,
     documentRequiredAfterDays: 2,
   }),
   Object.freeze({

@@ -1,4 +1,4 @@
-import { collectionOf, itemOf, membersOf, request } from './client.js'
+import { itemOf, membersOf, request } from './client.js'
 import { buildListQuery, pickFilters, requireValue } from '../lib/query.js'
 
 /**
@@ -38,9 +38,9 @@ const LEAVE_REQUEST_FILTERS = ['status', 'leaveTypeId', 'employeeId', 'departmen
  * boolean and serialised as `true`; `false` is omitted rather than sent, because the server treats
  * anything other than `'true'` as "all".
  */
-export async function fetchLeaveTypes({ activeOnly } = {}) {
+export async function fetchLeaveTypes({ activeOnly, signal } = {}) {
   const query = buildListQuery({ filters: { activeOnly: activeOnly === true ? true : undefined } })
-  const body = await request(`/leave/types${query}`)
+  const body = await request(`/leave/types${query}`, { signal })
 
   return Array.isArray(body?.data) ? body.data : []
 }
@@ -56,9 +56,9 @@ export async function updateLeaveType(id, body) {
 }
 
 /** `GET /leave/policies?leaveTypeId` — the policy rows. Not paginated. */
-export async function fetchLeavePolicies({ leaveTypeId } = {}) {
+export async function fetchLeavePolicies({ leaveTypeId, signal } = {}) {
   const query = buildListQuery({ filters: { leaveTypeId } })
-  const body = await request(`/leave/policies${query}`)
+  const body = await request(`/leave/policies${query}`, { signal })
 
   return Array.isArray(body?.data) ? body.data : []
 }
@@ -135,7 +135,7 @@ export async function fetchApprovalQueue({ limit, cursor } = {}) {
 }
 
 /** `GET /leave/requests?status&leaveTypeId&employeeId&departmentId&branchId&from&to&sort&order&page&pageSize` */
-export async function fetchLeaveRequests({ filters, from, to, sort, order, page, pageSize } = {}) {
+export async function fetchLeaveRequests({ filters, from, to, sort, order, page, pageSize, signal } = {}) {
   const query = buildListQuery({
     filters: { ...pickFilters(filters, LEAVE_REQUEST_FILTERS), from, to },
     page,
@@ -145,7 +145,14 @@ export async function fetchLeaveRequests({ filters, from, to, sort, order, page,
     sortable: LEAVE_SORT_FIELDS,
   })
 
-  return collectionOf(await request(`/leave/requests${query}`))
+  const body = await request(`/leave/requests${query}`, { signal })
+
+  // This endpoint names its rows `applications`, beside `total` and `pagination`, not `data`. A reader
+  // that looked for `data` would find nothing and report an empty scope.
+  return {
+    data: Array.isArray(body?.applications) ? body.applications : [],
+    pagination: body?.pagination ?? null,
+  }
 }
 
 /** `GET /leave/requests/:id` — the application with its `days` and `history`. */
@@ -202,6 +209,45 @@ export async function fetchAttendanceProjection(id) {
 export async function syncAttendanceProjection(id) {
   return itemOf(
     await request(`/leave/requests/${encodeURIComponent(id)}/attendance-sync`, { method: 'POST', body: {} }),
+  )
+}
+
+/**
+ * `GET /leave/cancellation-requests?status&page&pageSize` — the HR review queue.
+ *
+ * The employees ask for this through `/ess/leave/cancellations`; this is the other side of that
+ * workflow. It proves `leave.update`, which is the grant the direct administrative cancellation needs,
+ * so a reviewer can always carry out the decision they are making.
+ *
+ * @returns {Promise<{ requests: object[], pagination: object }>} the array key is `requests`
+ */
+export async function fetchCancellationRequests({ status, page, pageSize, signal } = {}) {
+  const query = buildListQuery({ filters: { status }, page, pageSize })
+  return itemOf(await request(`/leave/cancellation-requests${query}`, { signal }))
+}
+
+/**
+ * `POST /leave/cancellation-requests/:id/approve` — cancels the approved leave behind the request.
+ *
+ * A `409` means it moved on: another reviewer decided it, or the employee withdrew. The screen says
+ * so and reloads rather than reporting a success it did not have.
+ */
+export async function approveCancellationRequest(id, { comment } = {}) {
+  return itemOf(
+    await request(`/leave/cancellation-requests/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: comment === undefined || comment === null ? {} : { comment },
+    }),
+  )
+}
+
+/** `POST /leave/cancellation-requests/:id/reject` — the leave stands; the request is refused. */
+export async function rejectCancellationRequest(id, { comment } = {}) {
+  return itemOf(
+    await request(`/leave/cancellation-requests/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+      body: comment === undefined || comment === null ? {} : { comment },
+    }),
   )
 }
 
@@ -300,6 +346,7 @@ export async function fetchLeaveLiability({ periodYear } = {}) {
 }
 
 export const leaveAdminApi = {
+  approveCancellationRequest,
   LEAVE_SORT_FIELDS,
   fetchLeaveTypes,
   createLeaveType,
@@ -311,9 +358,11 @@ export const leaveAdminApi = {
   createLeaveOverride,
   seedLeaveConfiguration,
   fetchApprovalQueue,
+  fetchCancellationRequests,
   fetchLeaveRequests,
   fetchLeaveRequest,
   approveLeaveRequest,
+  rejectCancellationRequest,
   rejectLeaveRequest,
   requestLeaveChanges,
   cancelLeaveRequest,

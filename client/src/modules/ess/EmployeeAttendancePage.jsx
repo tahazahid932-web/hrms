@@ -6,56 +6,45 @@ import { ESS_ROUTES } from '../../ess/paths.js'
 import { ESS_STATUS, formatDate } from '../../ess/viewModel.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
 import { useSelfEmployment } from '../../hooks/useSelfEmployment.js'
-import { EssFailure, EssLoading } from './EssStates.jsx'
+import DataTable from '../../components/data/DataTable.jsx'
+import Badge from '../../components/ui/Badge.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
 import { RangeFilter, StatusPill, TodayCard } from './AttendanceUi.jsx'
+import { EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 
-function HistoryTable({ rows }) {
-  if (rows.length === 0) {
-    return (
-      <p className="ess-empty">
-        No attendance records were returned for this range. A day with no record is not an
-        absence — it means no attendance was recorded for it.
-      </p>
-    )
-  }
+const HISTORY_CAPTION =
+  'Your own attendance, newest first. Times are shown in your device’s timezone.'
 
-  return (
-    <div className="att-table-wrap">
-      <table className="att-table">
-        <caption className="att-table__caption">
-          Your own attendance, newest first. Times are shown in your device&apos;s timezone.
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Shift</th>
-            <th scope="col">Check in</th>
-            <th scope="col">Check out</th>
-            <th scope="col">Worked</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row">
-                <span className="att-table__date">{row.date ?? '—'}</span>
-                {row.weekday !== null ? <span className="att-table__weekday">{row.weekday}</span> : null}
-                {row.isCorrected ? <span className="att-table__flag">Corrected</span> : null}
-              </th>
-              <td>{row.shiftName ?? '—'}</td>
-              <td>{row.checkIn ?? '—'}</td>
-              <td>{row.checkOut ?? '—'}</td>
-              <td>{row.duration ?? '—'}</td>
-              <td>
-                <StatusPill status={row.status} label={row.statusLabel} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+function historyColumns() {
+  return [
+    {
+      key: 'date',
+      header: 'Date',
+      width: '170px',
+      render: (row) => (
+        <span className="org-cell">
+          {row.date ?? '—'}
+          <span className="org-cell__meta">{row.weekday ?? '—'}</span>
+        </span>
+      ),
+    },
+    { key: 'shiftName', header: 'Shift', render: (row) => row.shiftName ?? '—' },
+    { key: 'checkIn', header: 'Check in', width: '120px', render: (row) => row.checkIn ?? '—' },
+    { key: 'checkOut', header: 'Check out', width: '120px', render: (row) => row.checkOut ?? '—' },
+    { key: 'duration', header: 'Worked', width: '110px', render: (row) => row.duration ?? '—' },
+    {
+      key: 'status',
+      header: 'Status',
+      width: '140px',
+      render: (row) => (
+        <span className="ess-status-cell">
+          <StatusPill status={row.status} label={row.statusLabel} />
+          {row.isCorrected ? <Badge tone="info">Corrected</Badge> : null}
+        </span>
+      ),
+    },
+  ]
 }
 
 /**
@@ -83,11 +72,7 @@ function EmployeeAttendancePage() {
   )
 
   return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.DASHBOARD}>Back to dashboard</Link>
-      </p>
-
+    <div className="org-page">
       {status === ESS_STATUS.LOADING ? <EssLoading label="Loading your attendance" /> : null}
 
       {status === ESS_STATUS.ERROR && failure !== null ? (
@@ -98,52 +83,56 @@ function EmployeeAttendancePage() {
         <>
           <TodayCard today={today} onDone={afterPunch} readOnly={employment.terminated} />
 
-          {notice !== null ? (
-            <p className="att-message att-message--ok" role="status">
-              {notice}
-            </p>
-          ) : null}
+          {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
 
-          <section className="panel ess-section">
-            <h2 className="panel__title">History</h2>
-            <p className="panel__text">
-              Records the server holds for the range you choose. Leave both ends empty to see the
-              default window.
-            </p>
+          <Card
+            title="History"
+            description="Records the server holds for the range you choose. Leave both ends empty to see the default window."
+          >
             <RangeFilter
               from={range.from}
               to={range.to}
               onApply={({ from, to }) => setRange({ from, to })}
             />
+
             {data?.from !== null && data?.to !== null ? (
-              <p className="att-range-note">
+              <p className="org-page__hint">
                 Showing {rows.length} {rows.length === 1 ? 'record' : 'records'} from{' '}
                 {formatDate(data.from)} to {formatDate(data.to)}.
               </p>
             ) : null}
-            <HistoryTable rows={rows} />
-          </section>
+
+            <DataTable
+              columns={historyColumns()}
+              rows={rows}
+              rowKey="key"
+              caption={HISTORY_CAPTION}
+              dense
+              emptyState={
+                <EssEmpty
+                  variant="filtered"
+                  title="No attendance records in this range"
+                  description="A day with no record is not an absence — it means no attendance was recorded for it."
+                />
+              }
+            />
+          </Card>
 
           {employment.terminated ? (
-            <section className="panel ess-notice" role="status">
-              <h2 className="panel__title">Employment has ended</h2>
-              <p className="panel__text">
-                Your attendance stays visible for reference, but no punch can be recorded and no
-                correction can be requested.
-              </p>
-            </section>
+            <InlineNotice tone="warning" title="Employment has ended">
+              Your attendance stays visible for reference, but no punch can be recorded and no
+              correction can be requested.
+            </InlineNotice>
           ) : (
-            <section className="panel ess-link-card">
-              <div>
-                <h2 className="panel__title">Need a record corrected?</h2>
-                <p className="panel__text">
-                  A wrong punch is fixed by asking for a correction, not by editing the record.
-                </p>
-              </div>
-              <Link className="ess-action" to={ESS_ROUTES.CORRECTIONS}>
-                Attendance corrections
-              </Link>
-            </section>
+            <Card
+              title="Need a record corrected?"
+              description="A wrong punch is fixed by asking for a correction, not by editing the record."
+              actions={
+                <Link className="button button--secondary button--sm" to={ESS_ROUTES.CORRECTIONS}>
+                  Attendance corrections
+                </Link>
+              }
+            />
           )}
         </>
       ) : null}

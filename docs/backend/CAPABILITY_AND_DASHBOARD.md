@@ -61,26 +61,47 @@ they may legitimately open, and better than `[]`, which would claim "you hold no
 ```json
 { "generatedAt": "2026-12-23T09:43:41.842Z",
   "sections": [
-    { "key": "workforce", "permission": "employee.read", "included": true, "data": { "employees": 0 } },
-    { "key": "leave", "permission": "leave.approve", "included": false, "reason": "PERMISSION_NOT_HELD" }
+    { "key": "workforce", "permission": "employee.read", "included": true, "data": { "employees": 3 } },
+    { "key": "attendanceToday", "permission": "attendance.read", "included": true,
+      "data": { "date": "2026-12-23", "records": 1, "byStatus": { "MISSING_PUNCH": 1 } } },
+    { "key": "leave", "permission": "leave.approve", "included": true, "data": { "pendingApprovals": 1 } },
+    { "key": "leaveCancellations", "permission": "leave.update", "included": false,
+      "reason": "PERMISSION_NOT_HELD" }
   ] }
 ```
 
 | Section | Permission | Source service | Value |
 |---|---|---|---|
 | `workforce` | `employee.read` | `employeeService.list` | employees in the caller's scope |
+| `attendanceToday` | `attendance.read` | `attendanceService.summary` | today's records by status, in scope |
 | `leave` | `leave.approve` | `leaveService.pendingFor` | requests awaiting a decision in scope |
+| `leaveCancellations` | `leave.update` | `essLeaveCancellationService.listForReview` | cancellation requests awaiting a decision |
+| `attendanceCorrections` | `attendance.approve` | `attendanceCorrectionService.queue` | corrections awaiting a decision |
+| `profileChanges` | `employee.update` | `essProfileChangeService.listForReview` | profile changes awaiting a decision |
+| `leaveBalances` | `leave_balance.read` | `leaveReportService.liability` | available days per balance, in scope |
 
 Only sections whose numbers an existing service already enforces appear here. Nothing is counted in
 this service, which is why the endpoint cannot disagree with the screen that shows the same list.
+
+Each section's permission is the one the screen behind the count requires, so a section is never
+counted from a queue its holder could not open. `attendanceCorrections` is the one deliberate
+exception: its queue is *readable* with `attendance.read`, but the section counts work waiting for a
+**decision**, so it is offered only with `attendance.approve`. An operations manager reads the queue
+from its own screen and gets today's attendance here instead.
+
+`byStatus` carries only the statuses that occurred; a day with no records is
+`{ "records": 0, "byStatus": {} }`. `leaveBalances` reduces the liability report to
+`{ periodYear, balances, availableDays }` — `balances` counts employee/leave-type pairs, not
+employees, and the per-employee rows stay on the report that owns them. No section returns an employee
+name, number or identifier, or any value an employee proposed.
 
 Three omissions, deliberately distinct:
 
 | `reason` | Meaning | Interface |
 |---|---|---|
 | `PERMISSION_NOT_HELD` | the account does not hold the permission | "your account does not hold the permission that section needs" |
-| `FORBIDDEN` | held, but the service still refused (scope reaches nothing) | "your role does not reach any record here" |
-| `UNAVAILABLE` | the section failed for another reason | "this section could not be read just now", with the rest of the page intact |
+| `FORBIDDEN` | held, but the service still refused (scope reaches nothing) | "your account holds the permission, but the records it covers are outside your scope" |
+| `UNAVAILABLE` | the section failed for another reason | "that section could not be read just now", with the rest of the page intact |
 
 An empty result is **not** an omission: a real `0` is a fact the server stands behind and is sent as
 `included: true`. The client renders a zero and an omission differently, and `test/dashboardSummary.test.js`
@@ -103,7 +124,9 @@ cannot blank the page.
 | Layer | Evidence |
 |---|---|
 | Capability resolution | `server/test/capabilityService.test.js` — a role per permission, global precedence, conflicts, a role outside its assignment window |
-| Dashboard aggregation | `server/test/dashboardSummary.test.js` — included, the three omissions, a real zero, a broken section not blanking the page |
+| Dashboard aggregation | `server/test/dashboardSummary.test.js` — included, the three omissions, a real zero, one permission per section, a broken section not blanking the page |
+| Dashboard aggregation against PostgreSQL | `server/test/integration/dashboardSummary.test.js` — the five system roles provisioned by `provisionRbac` against two departments and three employees: section lists per role, scope-filtered totals, an empty department (zeros, not omissions), a role-less account, and no employee identifier anywhere in the payload |
 | Auth wiring | `server/test/authSessionApi.test.js` — `/auth/login` and `/auth/me` carry the block; a failing resolver sends `capabilities: null` |
 | Client reading the payload | `client/test/capabilities.test.js`, `client/test/dashboardSummary.test.js`, `client/test/apiClient.test.js` |
 | Real server, real database | signed in as the development administrator through the built client: dashboard showed `Roles: Administrator`, `Permissions held: 44`, `Your authority: Administrator — everywhere`, and both totals with their source; a role-less account showed `Roles: None assigned`, `Permissions held: 0`, and both sections omitted with the permission explanation |
+| Five roles in a browser (2026-12-23) | `hr-manager@verify` saw 7 of 7 sections (`3` employees, today's attendance with its date, `1` leave, `0` cancellations, `2` corrections, `1` profile change, `3` balances / `24.33` days); `dept-manager@verify` saw 5 of 7 with `Leave cancellations · Profile changes` explained in one line; `ops-manager@verify` saw 1 of 7 — today's attendance only, with the six others named under one explanation. A forced `500` on the endpoint showed "Something went wrong / Try again" inside the panel while the rest of the page stayed live, and Try again recovered. The temporary accounts were revoked and soft-deleted afterwards |

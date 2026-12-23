@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError } from '../utils/AppError.js'
+import { parseIdParam } from '../validation/common.js'
 import { getPrismaClient } from '../utils/prisma.js'
 import {
   validateOrganisationCreate,
@@ -96,6 +97,9 @@ export function createOrganisationService({ getDb = getPrismaClient } = {}) {
     },
 
     async getById(id) {
+      // A malformed id is the caller's mistake, not a server fault: the driver would raise on the
+      // query and the route would answer 500 where every other module answers 400.
+      parseIdParam(id)
       const db = getDb()
       const row = await db.organization.findUnique({ where: { id }, select: ORGANISATION_SELECT })
 

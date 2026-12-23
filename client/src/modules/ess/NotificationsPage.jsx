@@ -6,12 +6,17 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../../api/ess.js'
-import { ESS_ROUTES } from '../../ess/paths.js'
 import { describeNotifications, describeUnread } from '../../ess/notificationViewModel.js'
 import { ESS_STATUS } from '../../ess/viewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
-import { EssFailure, EssLoading } from './EssStates.jsx'
+import PaginationBar from '../../components/data/PaginationBar.jsx'
+import Badge from '../../components/ui/Badge.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
+import Select from '../../components/ui/Select.jsx'
+import { EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 
 /**
  * My notifications (ESS-08).
@@ -25,31 +30,40 @@ import { EssFailure, EssLoading } from './EssStates.jsx'
  * URL is still worth refusing if it points somewhere else.
  */
 
+const SHOW_FILTERS = Object.freeze([
+  { value: 'all', label: 'Everything' },
+  { value: 'unread', label: 'Unread only' },
+])
+
 function NotificationRow({ row, onRead, pending }) {
   return (
-    <li className={`ess-notice${row.isRead ? '' : ' ess-notice--unread'}`}>
-      <header className="ess-notice__header">
+    <li className={`ess-notification${row.isRead ? '' : ' ess-notification--unread'}`}>
+      <header className="ess-notification__header">
         <div>
-          <h3 className="ess-notice__title">{row.title}</h3>
-          <p className="ess-notice__meta">
+          <h3 className="ess-notification__title">{row.title}</h3>
+          <p className="ess-notification__meta">
             {[row.categoryLabel, row.receivedOn].filter((part) => part !== null).join(' · ')}
           </p>
         </div>
-        {row.isRead ? null : <span className="status-pill status-pill--pending">Unread</span>}
+        {row.isRead ? null : (
+          <Badge tone="warning" dot>
+            Unread
+          </Badge>
+        )}
       </header>
 
-      <p className="ess-notice__body">{row.body}</p>
+      <p className="ess-notification__body">{row.body}</p>
 
-      <div className="ess-notice__actions">
+      <div className="ess-notification__actions">
         {row.target === null ? null : (
-          <Link className="ess-action" to={row.target}>
+          <Link className="button button--secondary button--sm" to={row.target}>
             Open
           </Link>
         )}
         {row.isRead ? null : (
-          <button type="button" className="ess-action" disabled={pending} onClick={() => onRead(row.key)}>
-            {pending ? 'Marking…' : 'Mark read'}
-          </button>
+          <Button variant="ghost" size="sm" loading={pending} onClick={() => onRead(row.key)}>
+            Mark read
+          </Button>
         )}
       </div>
     </li>
@@ -100,58 +114,46 @@ function NotificationsPage() {
   }
 
   return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.DASHBOARD}>Back to dashboard</Link>
-      </p>
-
-      <section className="panel ess-section">
-        <h2 className="panel__title">My notifications</h2>
-        <p className="panel__text">
-          Decisions and changes about your own record. {describeUnread(unread)}.
-        </p>
-
-        <div className="att-filter">
-          <div className="att-filter__field">
-            <label htmlFor="nt-filter">Show</label>
-            <select
-              id="nt-filter"
+    <div className="org-page">
+      <Card
+        title="My notifications"
+        description={`Decisions and changes about your own record. ${describeUnread(unread)}.`}
+        actions={
+          <>
+            <Select
+              label="Show"
+              labelHidden
+              options={SHOW_FILTERS}
               value={unreadOnly ? 'unread' : 'all'}
               onChange={(event) => {
                 setUnreadOnly(event.target.value === 'unread')
                 setPage(1)
               }}
+              className="ess-filter__field"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={markAll.pending}
+              disabled={unread === 0}
+              onClick={onReadAll}
             >
-              <option value="all">Everything</option>
-              <option value="unread">Unread only</option>
-            </select>
-          </div>
-
-          <button
-            type="button"
-            className="ess-action"
-            onClick={onReadAll}
-            disabled={markAll.pending || unread === 0}
-          >
-            {markAll.pending ? 'Marking…' : 'Mark all read'}
-          </button>
-        </div>
-
+              Mark all read
+            </Button>
+          </>
+        }
+      >
         {markAll.failure !== null ? (
-          <p className="att-message att-message--error" role="alert">
+          <InlineNotice tone="danger" attention>
             {markAll.failure.message}
-          </p>
+          </InlineNotice>
         ) : null}
         {markOne.failure !== null ? (
-          <p className="att-message att-message--error" role="alert">
+          <InlineNotice tone="danger" attention>
             {markOne.failure.message}
-          </p>
+          </InlineNotice>
         ) : null}
-        {notice !== null ? (
-          <p className="att-message att-message--ok" role="status">
-            {notice}
-          </p>
-        ) : null}
+        {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
 
         {list.status === ESS_STATUS.LOADING ? <EssLoading label="Loading your notifications" /> : null}
 
@@ -161,42 +163,30 @@ function NotificationsPage() {
 
         {list.status === ESS_STATUS.READY ? (
           rows.isEmpty ? (
-            <p className="ess-empty">
-              {unreadOnly ? 'Nothing is unread.' : 'You have no notifications yet.'}
-            </p>
+            <EssEmpty
+              variant={unreadOnly ? 'filtered' : 'empty'}
+              title={unreadOnly ? 'Nothing is unread' : 'You have no notifications yet'}
+              description={
+                unreadOnly
+                  ? 'Every message on your record has been read.'
+                  : 'A decision on a request, or a change to your record, arrives here.'
+              }
+            />
           ) : (
             <>
-              <ul className="ess-notice-list">
+              <ul className="ess-notification-list">
                 {rows.rows.map((row) => (
                   <NotificationRow key={row.key} row={row} onRead={onRead} pending={markOne.pending} />
                 ))}
               </ul>
 
-              {rows.pagination.label === null ? null : (
-                <nav className="ess-pagination" aria-label="Notification pages">
-                  <button
-                    type="button"
-                    className="ess-action"
-                    onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                    disabled={!rows.pagination.hasPreviousPage}
-                  >
-                    Previous
-                  </button>
-                  <span className="ess-pagination__label">{rows.pagination.label}</span>
-                  <button
-                    type="button"
-                    className="ess-action"
-                    onClick={() => setPage((current) => current + 1)}
-                    disabled={!rows.pagination.hasNextPage}
-                  >
-                    Next
-                  </button>
-                </nav>
+              {rows.pagination.page === null ? null : (
+                <PaginationBar pagination={rows.pagination} onPageChange={setPage} />
               )}
             </>
           )
         ) : null}
-      </section>
+      </Card>
     </div>
   )
 }

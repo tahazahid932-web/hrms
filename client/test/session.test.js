@@ -6,10 +6,13 @@ import {
   GUARD_MODE,
   accountTypeLabel,
   isAuthRoute,
-  landingPathFor,
+  isDashboardPath,
   resolveGuard,
   safeRedirect,
 } from '../src/auth/session.js'
+import { DASHBOARD_AUDIENCE, resolveDashboard } from '../src/access/dashboards.js'
+import { capabilitiesFromSession } from '../src/access/capabilities.js'
+import { DASHBOARD_ROUTES } from '../src/modules/dashboard/paths.js'
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -27,25 +30,57 @@ const LOADING = AUTH_STATUS.LOADING
 const IN = AUTH_STATUS.AUTHENTICATED
 const OUT = AUTH_STATUS.ANONYMOUS
 
+/** The dashboard resolution for one role, as the guard receives it. */
+function dashboardFor(role) {
+  return resolveDashboard({
+    capabilities: capabilitiesFromSession({
+      capabilities: {
+        status: 'known',
+        permissions: [],
+        permissionScopes: {},
+        roles: [{ code: role, name: role, priority: 100, scopes: [{ type: 'GLOBAL' }] }],
+        conflicts: [],
+        resolvedAt: '2026-12-21T09:00:00.000Z',
+      },
+    }),
+    hasEmployeeRecord: false,
+  })
+}
+
+const ADMIN_DASHBOARD = dashboardFor('SYSTEM_ADMIN')
+const EMPLOYEE_DASHBOARD = resolveDashboard({
+  capabilities: capabilitiesFromSession({
+    capabilities: {
+      status: 'known',
+      permissions: [],
+      permissionScopes: {},
+      roles: [],
+      conflicts: [],
+      resolvedAt: '2026-12-21T09:00:00.000Z',
+    },
+  }),
+  hasEmployeeRecord: true,
+})
+
 function decide(overrides) {
   return resolveGuard({
     mode: GUARD_MODE.PROTECTED,
     status: IN,
     mustChangePassword: false,
-    from: '/admin/dashboard',
-    accountType: 'SYSTEM_ADMIN',
+    from: '/employees',
+    dashboard: ADMIN_DASHBOARD,
     ...overrides,
   })
 }
 
 // ------------------------------------------------------------------ landing paths
 
-test('each account type lands on its own dashboard', () => {
-  assert.equal(landingPathFor('SYSTEM_ADMIN'), '/admin/dashboard')
-  assert.equal(landingPathFor('EMPLOYEE'), '/employee/dashboard')
-  assert.equal(landingPathFor('SERVICE_ACCOUNT'), AUTH_ROUTES.HOME)
-  assert.equal(landingPathFor(undefined), AUTH_ROUTES.HOME)
-  assert.equal(landingPathFor('SOMETHING_ELSE'), AUTH_ROUTES.HOME)
+test('a dashboard path is recognised, with or without a query string', () => {
+  assert.equal(isDashboardPath('/admin/dashboard'), true)
+  assert.equal(isDashboardPath('/hr/dashboard'), true)
+  assert.equal(isDashboardPath('/employees?page=2'), false)
+  assert.equal(isDashboardPath('/employees'), false)
+  assert.equal(isDashboardPath(null), false)
 })
 
 test('account types have display labels and never look like permissions', () => {
@@ -124,10 +159,16 @@ test('the change screen is left as soon as the change is done', () => {
   assert.deepEqual(decide({ mode: GUARD_MODE.PASSWORD_CHANGE, mustChangePassword: true }), {
     action: 'render',
   })
-  assert.deepEqual(decide({ mode: GUARD_MODE.PASSWORD_CHANGE, mustChangePassword: false }), {
-    action: 'navigate',
-    to: '/admin/dashboard',
-  })
+  // The requested screen was `/change-password`, which is never a destination after the change, so
+  // the account lands on the dashboard its own role owns.
+  assert.deepEqual(
+    decide({
+      mode: GUARD_MODE.PASSWORD_CHANGE,
+      mustChangePassword: false,
+      from: AUTH_ROUTES.CHANGE_PASSWORD,
+    }),
+    { action: 'navigate', to: DASHBOARD_ROUTES.SYSTEM_ADMIN },
+  )
 })
 
 test('the change screen requires a session', () => {
@@ -139,7 +180,7 @@ test('the change screen requires a session', () => {
 test('a signed-in user does not see the sign-in screen', () => {
   assert.deepEqual(
     decide({ mode: GUARD_MODE.ANONYMOUS_ONLY, from: null }),
-    { action: 'navigate', to: '/admin/dashboard' },
+    { action: 'navigate', to: DASHBOARD_ROUTES.SYSTEM_ADMIN },
   )
 
   assert.deepEqual(decide({ mode: GUARD_MODE.ANONYMOUS_ONLY, from: '/employees' }), {
@@ -164,9 +205,9 @@ test('signing in from the change screen lands on the dashboard, not back on the 
     decide({
       mode: GUARD_MODE.ANONYMOUS_ONLY,
       from: AUTH_ROUTES.CHANGE_PASSWORD,
-      accountType: 'EMPLOYEE',
+      dashboard: EMPLOYEE_DASHBOARD,
     }),
-    { action: 'navigate', to: '/employee/dashboard' },
+    { action: 'navigate', to: DASHBOARD_ROUTES.EMPLOYEE_SELF_SERVICE },
   )
 })
 
@@ -175,9 +216,53 @@ test('the sign-in screen never redirects off-site after signing in', () => {
     decide({
       mode: GUARD_MODE.ANONYMOUS_ONLY,
       from: '//evil.example',
-      accountType: 'EMPLOYEE',
+      dashboard: EMPLOYEE_DASHBOARD,
     }),
-    { action: 'navigate', to: '/employee/dashboard' },
+    { action: 'navigate', to: DASHBOARD_ROUTES.EMPLOYEE_SELF_SERVICE },
+  )
+})
+
+test('a requested dashboard that is not your own is replaced by your own', () => {
+  // Somebody signs in with `/admin/dashboard` still in the URL while holding the HR manager role.
+  // The requested path is a dashboard, so it is not honoured as a destination: the account is sent
+  // to the dashboard its role owns, and the administrator's route never renders on the way.
+  const decision = decide({
+    mode: GUARD_MODE.ANONYMOUS_ONLY,
+    from: DASHBOARD_ROUTES.SYSTEM_ADMIN,
+    dashboard: dashboardFor('HR_MANAGER'),
+  })
+
+  assert.deepEqual(decision, { action: 'navigate', to: DASHBOARD_ROUTES.HR_MANAGER })
+})
+
+test('an ordinary screen is still the destination after signing in', () => {
+  assert.deepEqual(
+    decide({ mode: GUARD_MODE.ANONYMOUS_ONLY, from: '/employees?page=2' }),
+    { action: 'navigate', to: '/employees?page=2' },
+  )
+})
+
+test('nothing is rendered or redirected while the dashboard is still being resolved', () => {
+  // The employee-record check is a second request. Until it answers, an account with no role has no
+  // known home, so the guard waits instead of sending it to the neutral page and taking it back.
+  assert.deepEqual(
+    decide({ dashboard: { status: 'pending', path: null } }),
+    { action: 'wait' },
+  )
+  assert.deepEqual(
+    decide({ mode: GUARD_MODE.ANONYMOUS_ONLY, dashboard: { status: 'pending', path: null } }),
+    { action: 'wait' },
+  )
+})
+
+test('an unresolved dashboard still lands somewhere, and it is the neutral page', () => {
+  assert.deepEqual(
+    decide({
+      mode: GUARD_MODE.ANONYMOUS_ONLY,
+      from: null,
+      dashboard: { status: 'unresolved', path: DASHBOARD_ROUTES.NEUTRAL, audience: DASHBOARD_AUDIENCE.NONE },
+    }),
+    { action: 'navigate', to: DASHBOARD_ROUTES.NEUTRAL },
   )
 })
 

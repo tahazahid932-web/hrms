@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   fetchCancellationEligibleLeaves,
   fetchLeaveCancellationRequests,
@@ -11,13 +10,19 @@ import {
   describeCancellationRequests,
   describeEligibleLeaves,
 } from '../../ess/cancellationViewModel.js'
-import { ESS_ROUTES } from '../../ess/paths.js'
 import { ESS_STATUS } from '../../ess/viewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
 import { useSelfEmployment } from '../../hooks/useSelfEmployment.js'
-import { EssFailure, EssLoading } from './EssStates.jsx'
+import DataTable from '../../components/data/DataTable.jsx'
+import PaginationBar from '../../components/data/PaginationBar.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
+import Select from '../../components/ui/Select.jsx'
+import Textarea from '../../components/ui/Textarea.jsx'
 import { StatusPill } from './AttendanceUi.jsx'
+import { EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 
 /**
  * Leave cancellation requests (ESS-09).
@@ -79,133 +84,145 @@ function CancellationForm({ eligible, onSubmitted }) {
   }
 
   return (
-    <form className="att-form" onSubmit={onSubmit} noValidate>
-      <div className="att-form__field">
-        <label htmlFor="lc-leave">Approved leave to cancel</label>
-        <select
-          id="lc-leave"
-          value={form.leaveApplicationId}
-          onChange={onChange('leaveApplicationId')}
-          aria-invalid={errors.leaveApplicationId ? 'true' : undefined}
-          disabled={submit.pending}
-        >
-          <option value="">Choose a leave</option>
-          {eligible.rows.map((row) => (
-            <option key={row.key} value={row.key} disabled={!row.canRequest}>
-              {row.label}
-              {row.days === null ? '' : ` (${row.days})`}
-              {row.canRequest ? '' : row.pendingRequestId === null ? '' : ' — request waiting'}
-            </option>
-          ))}
-        </select>
-        {errors.leaveApplicationId ? <p className="att-form__error">{errors.leaveApplicationId}</p> : null}
-      </div>
+    <form className="ess-form" onSubmit={onSubmit} noValidate>
+      <Select
+        label="Approved leave to cancel"
+        placeholder="Choose a leave"
+        value={form.leaveApplicationId}
+        onChange={onChange('leaveApplicationId')}
+        error={errors.leaveApplicationId ?? null}
+        disabled={submit.pending}
+      >
+        {eligible.rows.map((row) => (
+          <option key={row.key} value={row.key} disabled={!row.canRequest}>
+            {row.label}
+            {row.days === null ? '' : ` (${row.days})`}
+            {row.canRequest ? '' : row.pendingRequestId === null ? '' : ' — request waiting'}
+          </option>
+        ))}
+      </Select>
 
-      <div className="att-form__field">
-        <label htmlFor="lc-reason">Why it should be cancelled</label>
-        <textarea
-          id="lc-reason"
-          rows={3}
-          maxLength={eligible.limits.reasonMaxLength}
-          value={form.reason}
-          onChange={onChange('reason')}
-          aria-invalid={errors.reason ? 'true' : undefined}
-          disabled={submit.pending}
-        />
-        {errors.reason ? <p className="att-form__error">{errors.reason}</p> : null}
-      </div>
+      <Textarea
+        label="Why it should be cancelled"
+        rows={3}
+        maxLength={eligible.limits.reasonMaxLength}
+        value={form.reason}
+        onChange={onChange('reason')}
+        error={errors.reason ?? null}
+        disabled={submit.pending}
+      />
 
-      <p className="att-form__hint">
+      <p className="org-page__hint">
         A request is not a cancellation. Your leave stays approved until Human Resources decides, and
         you can withdraw the request while it is waiting.
       </p>
 
-      <div className="att-form__actions">
-        <button type="submit" className="ess-action ess-action--primary" disabled={submit.pending}>
-          {submit.pending ? 'Sending…' : 'Send cancellation request'}
-        </button>
+      <div className="ess-form__actions">
+        <Button type="submit" loading={submit.pending}>
+          Send cancellation request
+        </Button>
       </div>
 
       {submit.failure !== null ? (
-        <p className="att-message att-message--error" role="alert">
+        <InlineNotice tone="danger" attention>
           {submit.failure.message}
-        </p>
+        </InlineNotice>
       ) : null}
 
-      {notice !== null ? (
-        <p className="att-message att-message--ok" role="status">
-          {notice}
-        </p>
-      ) : null}
+      {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
     </form>
   )
 }
 
-function RequestList({ rows, onWithdraw, withdrawing }) {
-  if (rows.length === 0) {
-    return <p className="ess-empty">You have sent no cancellation requests in this view.</p>
-  }
+/**
+ * The requests the employee has sent, with the one action a waiting request allows.
+ *
+ * `onWithdraw` is the screen's own handler: the leave is untouched until a reviewer decides, and the
+ * button is offered from the server's `canWithdraw` rather than from a rule repeated here.
+ */
+function CancellationTable({ rows, onWithdraw, withdrawing }) {
+  const columns = [
+    {
+      key: 'leave',
+      header: 'Leave',
+      render: (row) => (
+        <span className="org-cell">
+          {row.leaveLabel}
+          <span className="org-cell__meta">{row.dates ?? 'Dates not recorded'}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: '150px',
+      render: (row) => <StatusPill status={row.status.toLowerCase()} label={row.statusLabel} />,
+    },
+    { key: 'days', header: 'Days', width: '110px', render: (row) => row.days ?? '—' },
+    {
+      key: 'history',
+      header: 'Sent / decided',
+      width: '200px',
+      render: (row) => (
+        <span className="org-cell">
+          {row.submittedOn ?? '—'}
+          <span className="org-cell__meta">
+            {[
+              row.decidedOn === null ? null : `Decided ${row.decidedOn}`,
+              row.withdrawnOn === null ? null : `Withdrawn ${row.withdrawnOn}`,
+            ]
+              .filter((part) => part !== null)
+              .join(' · ') || 'Waiting for a decision'}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'notes',
+      header: 'Reason / reviewer',
+      render: (row) => (
+        <span className="org-cell">
+          {row.reason}
+          {row.decisionComment === null ? null : (
+            <span className="org-cell__meta">Reviewer note: {row.decisionComment}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      width: '150px',
+      render: (row) =>
+        row.canWithdraw ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={withdrawing}
+            onClick={() => onWithdraw(row.key)}
+          >
+            Withdraw request
+          </Button>
+        ) : null,
+    },
+  ]
 
   return (
-    <ul className="ess-document-list">
-      {rows.map((row) => (
-        <li className="ess-document" key={row.key}>
-          <header className="ess-document__header">
-            <div>
-              <h3 className="ess-document__title">{row.leaveLabel}</h3>
-              {row.dates === null ? null : <p className="ess-document__type">{row.dates}</p>}
-            </div>
-            <StatusPill status={row.status.toLowerCase()} label={row.statusLabel} />
-          </header>
-
-          <dl className="ess-document__facts">
-            {row.days === null ? null : (
-              <div>
-                <dt>Days</dt>
-                <dd>{row.days}</dd>
-              </div>
-            )}
-            {row.submittedOn === null ? null : (
-              <div>
-                <dt>Sent</dt>
-                <dd>{row.submittedOn}</dd>
-              </div>
-            )}
-            {row.decidedOn === null ? null : (
-              <div>
-                <dt>Decided</dt>
-                <dd>{row.decidedOn}</dd>
-              </div>
-            )}
-            {row.withdrawnOn === null ? null : (
-              <div>
-                <dt>Withdrawn</dt>
-                <dd>{row.withdrawnOn}</dd>
-              </div>
-            )}
-          </dl>
-
-          <p className="ess-document__note">Reason given: {row.reason}</p>
-
-          {row.decisionComment === null ? null : (
-            <p className="ess-document__note">Reviewer note: {row.decisionComment}</p>
-          )}
-
-          {row.canWithdraw ? (
-            <div className="att-form__actions">
-              <button
-                type="button"
-                className="ess-action"
-                onClick={() => onWithdraw(row.key)}
-                disabled={withdrawing}
-              >
-                Withdraw request
-              </button>
-            </div>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+    <DataTable
+      columns={columns}
+      rows={rows}
+      rowKey="key"
+      caption="The cancellation requests you have sent, newest first."
+      dense
+      emptyState={
+        <EssEmpty
+          variant="filtered"
+          title="No cancellation requests in this view"
+          description="A request you send from the form above appears here with its decision."
+        />
+      }
+    />
   )
 }
 
@@ -246,70 +263,55 @@ function LeaveCancellationPage() {
   )
 
   return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.REQUESTS}>Back to my requests</Link>
-      </p>
-
-      <section className="panel ess-section">
-        <h2 className="panel__title">Ask to cancel an approved leave</h2>
-        <p className="panel__text">
-          Cancelling a leave that has already been approved is a decision for Human Resources. Send a
-          request with a reason and it will be reviewed; your leave continues until then.
-        </p>
-
+    <div className="org-page">
+      <Card
+        title="Ask to cancel an approved leave"
+        description="Cancelling a leave that has already been approved is a decision for Human Resources. Send a request with a reason and it will be reviewed; your leave continues until then."
+      >
         {employment.terminated ? (
-          <p className="ess-empty">
+          <InlineNotice tone="warning">
             Your employment has ended, so no new cancellation can be requested. Your history below
             stays visible.
-          </p>
+          </InlineNotice>
         ) : eligible.status === ESS_STATUS.ERROR && eligible.failure !== null ? (
           <EssFailure failure={eligible.failure} onRetry={eligible.reload} />
         ) : eligible.status === ESS_STATUS.READY && choices.any === 0 ? (
-          <p className="ess-empty">You have no approved leave that can be cancelled right now.</p>
+          <EssEmpty title="You have no approved leave that can be cancelled right now." />
         ) : eligible.status === ESS_STATUS.READY ? (
           <CancellationForm eligible={choices} onSubmitted={reloadAll} />
         ) : (
           <EssLoading label="Loading the leave you can cancel" />
         )}
-      </section>
+      </Card>
 
-      <section className="panel ess-section">
-        <h2 className="panel__title">My cancellation requests</h2>
-
-        <div className="att-filter">
-          <div className="att-filter__field">
-            <label htmlFor="lc-status">Status</label>
-            <select
-              id="lc-status"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value)
-                setPage(1)
-              }}
-            >
-              {CANCELLATION_STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {notice !== null ? (
-          <p className="att-message att-message--ok" role="status">
-            {notice}
-          </p>
-        ) : null}
+      <Card
+        title="My cancellation requests"
+        description="What you asked to cancel, and the decision each request received."
+        actions={
+          <Select
+            label="Status"
+            labelHidden
+            options={CANCELLATION_STATUS_OPTIONS}
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value)
+              setPage(1)
+            }}
+            className="ess-filter__field"
+          />
+        }
+      >
+        {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
 
         {withdraw.failure !== null ? (
-          <p className="att-message att-message--error" role="alert">
+          <InlineNotice tone="danger" attention>
             {withdraw.failure.message}
-          </p>
+          </InlineNotice>
         ) : null}
 
-        {list.status === ESS_STATUS.LOADING ? <EssLoading label="Loading your cancellation requests" /> : null}
+        {list.status === ESS_STATUS.LOADING ? (
+          <EssLoading label="Loading your cancellation requests" />
+        ) : null}
 
         {list.status === ESS_STATUS.ERROR && list.failure !== null ? (
           <EssFailure failure={list.failure} onRetry={list.reload} />
@@ -317,32 +319,18 @@ function LeaveCancellationPage() {
 
         {list.status === ESS_STATUS.READY ? (
           <>
-            <RequestList rows={requests.rows} onWithdraw={onWithdraw} withdrawing={withdraw.pending} />
+            <CancellationTable
+              rows={requests.rows}
+              onWithdraw={onWithdraw}
+              withdrawing={withdraw.pending}
+            />
 
-            {requests.pagination.label === null ? null : (
-              <nav className="ess-pagination" aria-label="Cancellation request pages">
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                  disabled={!requests.pagination.hasPreviousPage}
-                >
-                  Previous
-                </button>
-                <span className="ess-pagination__label">{requests.pagination.label}</span>
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={!requests.pagination.hasNextPage}
-                >
-                  Next
-                </button>
-              </nav>
+            {requests.pagination.page === null ? null : (
+              <PaginationBar pagination={requests.pagination} onPageChange={setPage} />
             )}
           </>
         ) : null}
-      </section>
+      </Card>
     </div>
   )
 }

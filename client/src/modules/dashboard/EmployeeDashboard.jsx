@@ -1,56 +1,68 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { fetchOverview } from '../../api/attendance.js'
 import { fetchContext } from '../../api/ess.js'
 import { describeToday } from '../../ess/attendanceViewModel.js'
 import { ESS_ROUTES } from '../../ess/paths.js'
 import { ESS_STATUS, describeContext } from '../../ess/viewModel.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
+import Badge from '../../components/ui/Badge.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
 import { DetailList, EssFailure, EssLoading } from '../ess/EssStates.jsx'
 import { TodayCard } from '../ess/AttendanceUi.jsx'
+import QuickAccess from './components/QuickAccess.jsx'
 
 const LINKS = Object.freeze([
   {
+    id: 'attendance',
     to: ESS_ROUTES.ATTENDANCE,
     title: 'My attendance',
     description: 'Check in or out, and read your own attendance history for any date range.',
   },
   {
+    id: 'schedule',
     to: ESS_ROUTES.SCHEDULE,
     title: 'My schedule',
     description: 'Your assigned shift, working days, the days ahead, and the holidays that apply to you.',
   },
   {
+    id: 'corrections',
     to: ESS_ROUTES.CORRECTIONS,
     title: 'Attendance corrections',
     description: 'Ask for a wrong punch to be corrected, and follow the requests you have sent.',
   },
   {
+    id: 'requests',
     to: ESS_ROUTES.REQUESTS,
     title: 'My requests',
     description: 'Your leave applications and attendance corrections in one list, newest first.',
   },
   {
+    id: 'documents',
     to: ESS_ROUTES.DOCUMENTS,
     title: 'My documents',
     description: 'The documents on file for you, with their verification state and expiry dates.',
   },
   {
+    id: 'profile',
     to: ESS_ROUTES.PROFILE,
     title: 'My profile',
     description: 'Your own employee record: name, contact details, employment information and addresses.',
   },
   {
+    id: 'profile-changes',
     to: ESS_ROUTES.PROFILE_CHANGES,
     title: 'Change requests',
     description: 'Ask Human Resources to correct a contact detail, your address or your emergency contact.',
   },
   {
+    id: 'leave-cancellations',
     to: ESS_ROUTES.LEAVE_CANCELLATIONS,
     title: 'Cancellation requests',
     description: 'Ask Human Resources to cancel an approved leave, and follow the decision.',
   },
   {
+    id: 'notifications',
     to: ESS_ROUTES.NOTIFICATIONS,
     title: 'My notifications',
     description: 'Decisions on your requests, and changes made to your own record.',
@@ -83,7 +95,7 @@ function EmployeeDashboard() {
   )
 
   return (
-    <div className="ess-page">
+    <div className="org-page">
       {workspace.status === ESS_STATUS.LOADING ? <EssLoading label="Loading your workspace" /> : null}
 
       {workspace.status === ESS_STATUS.ERROR && workspace.failure !== null ? (
@@ -92,27 +104,19 @@ function EmployeeDashboard() {
 
       {workspace.status === ESS_STATUS.READY ? (
         <>
-          <section className="panel ess-hero">
-            <div>
-              <p className="ess-hero__eyebrow">Signed in as</p>
-              <h2 className="ess-hero__name">{context.displayName ?? 'Your employee record'}</h2>
-              {context.employeeNumber !== null ? (
-                <p className="ess-hero__meta">{context.employeeNumber}</p>
-              ) : null}
-            </div>
-            {context.statusLabel !== null ? (
-              <span className="badge">{context.statusLabel}</span>
-            ) : null}
-          </section>
+          <Card
+            title={context.displayName ?? 'Your employee record'}
+            description={context.employeeNumber}
+            actions={
+              context.statusLabel === null ? null : <Badge tone="info">{context.statusLabel}</Badge>
+            }
+          />
 
           {context.terminated ? (
-            <section className="panel ess-notice" role="status">
-              <h2 className="panel__title">Employment has ended</h2>
-              <p className="panel__text">
-                This record is read-only. Your employment details and attendance are shown for
-                reference; no attendance can be recorded and no correction can be requested.
-              </p>
-            </section>
+            <InlineNotice tone="warning" title="Employment has ended">
+              This record is read-only. Your employment details and attendance are shown for
+              reference; no attendance can be recorded and no correction can be requested.
+            </InlineNotice>
           ) : null}
 
           {attendance.status === ESS_STATUS.LOADING ? (
@@ -127,33 +131,29 @@ function EmployeeDashboard() {
             <TodayCard today={today} onDone={afterPunch} readOnly={context.terminated} />
           ) : null}
 
-          {notice !== null ? (
-            <p className="att-message att-message--ok" role="status">
-              {notice}
-            </p>
-          ) : null}
+          {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
 
-          <section className="ess-records">
-            {LINKS.map((link) => (
-              <article className="ess-record" key={link.to}>
-                <h2 className="ess-record__heading">{link.title}</h2>
-                <p className="ess-record__meta">{link.description}</p>
-                <p className="ess-record__action">
-                  <Link className="ess-action" to={link.to}>
-                    Open
-                  </Link>
-                </p>
-              </article>
-            ))}
-          </section>
+          <Card
+            title="Where to go next"
+            description="The pages your own record has. Every one of them reads and writes only your data."
+          >
+            <QuickAccess
+              links={LINKS.map((link) => ({
+                id: link.id,
+                label: link.title,
+                description: link.description,
+                path: link.to,
+              }))}
+              limit={LINKS.length}
+            />
+          </Card>
 
-          <section className="panel">
-            <h2 className="panel__title">Employment summary</h2>
+          <Card title="Employment summary">
             <DetailList
               rows={context.rows}
               emptyLabel="No employment details are recorded for this account yet."
             />
-          </section>
+          </Card>
         </>
       ) : null}
     </div>

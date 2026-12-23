@@ -1,0 +1,268 @@
+/* Leave administration.
+   The page shell, the cards, the fact list, the table and the toolbar come from the organisation and
+   attendance modules: a leave screen is the same stack of cards. What this module adds is the shapes a
+   leave record has — the per-day list, the status history, the approval queue's rows, a balance
+   statement's ledger, and the two-column forms the accrual screen needs. Nothing here restyles a
+   control that already exists. */
+
+/* ---------------------------------------------------------------- page actions */
+
+/* A card header's action group: a link and a state badge side by side. `Card` already spaces the
+   group it is given; this is the group itself. */
+.org-page__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------------- detail page */
+
+.leave-detail__decisions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.leave-days,
+.leave-ledger__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--sw-border);
+  border-radius: var(--sw-radius);
+  overflow: hidden;
+}
+
+.leave-days__row,
+.leave-ledger__row {
+  display: grid;
+  align-items: baseline;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-2) var(--sw-space-3);
+  background: var(--sw-surface);
+  font-size: var(--sw-text-sm);
+}
+
+.leave-days__row {
+  grid-template-columns: minmax(120px, 1fr) 110px 90px minmax(120px, 1fr);
+}
+
+.leave-days__row--off {
+  color: var(--sw-text-muted);
+}
+
+.leave-days__date,
+.leave-ledger__type {
+  font-variant-numeric: tabular-nums;
+}
+
+.leave-days__count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- status history */
+
+.leave-history {
+  margin: 0;
+  padding: 0 0 0 var(--sw-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  list-style: none;
+  border-left: 2px solid var(--sw-border);
+}
+
+.leave-history__row {
+  display: grid;
+  gap: 2px var(--sw-space-3);
+  grid-template-columns: minmax(180px, max-content) max-content;
+  align-items: baseline;
+  font-size: var(--sw-text-sm);
+}
+
+.leave-history__transition {
+  font-weight: var(--sw-weight-medium);
+}
+
+.leave-history__note {
+  grid-column: 1 / -1;
+  color: var(--sw-text-muted);
+  line-height: var(--sw-leading-normal);
+}
+
+/* ---------------------------------------------------------------- balance statement */
+
+.leave-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+}
+
+.leave-ledger__row {
+  grid-template-columns: minmax(140px, max-content) 90px 150px minmax(0, 1fr);
+}
+
+.leave-ledger__note {
+  grid-column: 1 / -1;
+  color: var(--sw-text-muted);
+}
+
+.leave-balances__controls,
+.leave-policies__controls {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sw-space-3);
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------------ reports */
+
+.leave-reports__controls {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sw-space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sw-space-3);
+}
+
+/* ---------------------------------------------------------------- approval queue */
+
+.leave-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leave-queue__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas:
+    'summary actions'
+    'meta actions';
+  gap: var(--sw-space-2) var(--sw-space-4);
+  align-items: center;
+  padding: var(--sw-space-3) var(--sw-space-4);
+  background: var(--sw-surface);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius);
+}
+
+.leave-queue__summary,
+.leave-queue__meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sw-space-1) var(--sw-space-3);
+}
+
+.leave-queue__summary {
+  grid-area: summary;
+}
+
+.leave-queue__meta {
+  grid-area: meta;
+  color: var(--sw-text-muted);
+  font-size: var(--sw-text-sm);
+}
+
+.leave-queue__row > .row-actions {
+  grid-area: actions;
+}
+
+.leave-queue__number {
+  font-family: var(--sw-font-mono);
+  font-size: var(--sw-text-sm);
+}
+
+.leave-queue__type {
+  font-weight: var(--sw-weight-medium);
+}
+
+.leave-queue__window,
+.leave-queue__days {
+  font-size: var(--sw-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.leave-queue__days {
+  color: var(--sw-text-muted);
+}
+
+.leave-queue__reason {
+  line-height: var(--sw-leading-normal);
+}
+
+/* ---------------------------------------------------------------- accrual runs */
+
+.leave-accrual__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--sw-space-4);
+  align-items: start;
+}
+
+.leave-accrual__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+}
+
+.leave-accrual__title {
+  margin: 0;
+  font-size: var(--sw-text-base);
+  font-weight: var(--sw-weight-semibold);
+}
+
+.leave-accrual__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sw-space-3);
+  align-items: end;
+}
+
+.leave-accrual__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  padding: var(--sw-space-3);
+  background: var(--sw-surface-sunken);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius);
+  font-size: var(--sw-text-sm);
+}
+
+/* ---------------------------------------------------------------- type badge */
+
+.leave-type {
+  font-family: var(--sw-font-mono);
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 767px) {
+  .leave-days__row,
+  .leave-ledger__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .leave-days__count {
+    text-align: left;
+  }
+
+  .leave-queue__row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'summary'
+      'meta'
+      'actions';
+  }
+}

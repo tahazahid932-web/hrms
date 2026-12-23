@@ -72,6 +72,57 @@ function stubLeave({ pendingTotal = 4, error = null } = {}) {
   }
 }
 
+/** The attendance report, reduced to the fields the dashboard reads. */
+function stubAttendance({ records = 0, byStatus = {}, error = null } = {}) {
+  const calls = []
+  return {
+    calls,
+    async summary(query, context) {
+      calls.push({ query, context })
+      if (error !== null) throw error
+      return {
+        from: query.from,
+        to: query.to,
+        groupBy: query.groupBy ?? 'status',
+        totals: { records, workedMinutes: 0 },
+        byStatus,
+        groups: [],
+        daily: [],
+      }
+    },
+  }
+}
+
+/** Any service that answers a paginated queue; only the total is read. */
+function stubQueue(method, { total = 0, error = null } = {}) {
+  const calls = []
+  return {
+    calls,
+    async [method](...args) {
+      calls.push(args)
+      if (error !== null) throw error
+      return { data: [], requests: [], pagination: { total } }
+    },
+  }
+}
+
+function stubLiability({ periodYear = 2026, balances = 0, availableDays = 0, error = null } = {}) {
+  const calls = []
+  return {
+    calls,
+    async liability(input) {
+      calls.push(input)
+      if (error !== null) throw error
+      return {
+        periodYear,
+        boundary: 'QUANTITY_ONLY',
+        rows: Array.from({ length: balances }, (_, index) => ({ employeeId: `employee-${index}` })),
+        totalDays: availableDays,
+      }
+    },
+  }
+}
+
 /** The approver's grant: `leave.approve` at global scope, and nothing else. */
 function leaveAccess({ userId = APPROVER.hr } = {}) {
   return {
@@ -83,17 +134,38 @@ function leaveAccess({ userId = APPROVER.hr } = {}) {
   }
 }
 
-function harness({ access = null, employees = EMPLOYEES, leave = stubLeave(), logger = { warn() {} } } = {}) {
+function harness({
+  access = null,
+  employees = EMPLOYEES,
+  leave = stubLeave(),
+  attendance = stubAttendance(),
+  corrections = stubQueue('queue'),
+  cancellations = stubQueue('listForReview'),
+  profileChanges = stubQueue('listForReview'),
+  leaveReports = stubLiability(),
+  now = () => new Date(GENERATED_AT),
+  logger = { warn() {} },
+} = {}) {
   const employeeHarness = createEmployeeHarness({ ...(access ?? {}), employees })
 
   return {
     ...employeeHarness,
     leave,
+    attendance,
+    corrections,
+    cancellations,
+    profileChanges,
+    leaveReports,
     service: createDashboardService({
       authorization: employeeHarness.authz,
       employees: employeeHarness.employees,
       leave,
-      now: () => new Date(GENERATED_AT),
+      attendance,
+      corrections,
+      cancellations,
+      profileChanges,
+      leaveReports,
+      now,
       logger,
     }),
   }
@@ -103,28 +175,44 @@ function sectionOf(summary, key) {
   return summary.sections.find((section) => section.key === key)
 }
 
-test('an account with no permissions receives two sections and no data', async () => {
-  const { service } = harness()
+test('an account with no permissions receives every section, none of them with data', async () => {
+  const { service, attendance, corrections, cancellations, profileChanges, leaveReports } = harness()
 
   const summary = await service.summary({ userId: USER.subject })
 
   assert.equal(summary.generatedAt, GENERATED_AT)
   assert.deepEqual(
     summary.sections.map((section) => section.key),
-    [DASHBOARD_SECTION.WORKFORCE, DASHBOARD_SECTION.LEAVE],
+    [
+      DASHBOARD_SECTION.WORKFORCE,
+      DASHBOARD_SECTION.ATTENDANCE_TODAY,
+      DASHBOARD_SECTION.LEAVE,
+      DASHBOARD_SECTION.LEAVE_CANCELLATIONS,
+      DASHBOARD_SECTION.ATTENDANCE_CORRECTIONS,
+      DASHBOARD_SECTION.PROFILE_CHANGES,
+      DASHBOARD_SECTION.LEAVE_BALANCES,
+    ],
     'the order is fixed, so a client can render without sorting',
   )
 
-  for (const key of [DASHBOARD_SECTION.WORKFORCE, DASHBOARD_SECTION.LEAVE]) {
+  for (const { key } of summary.sections) {
     const section = sectionOf(summary, key)
-    assert.deepEqual(section, {
+    const expected = {
       key,
       permission: SECTION_PERMISSION[key],
       included: false,
       reason: SECTION_OMISSION.PERMISSION_NOT_HELD,
-    })
+    }
+
+    assert.deepEqual(section, expected)
     assert.equal('data' in section, false, 'an omitted section carries no values at all')
   }
+
+  assert.deepEqual(
+    [attendance.calls, corrections.calls, cancellations.calls, profileChanges.calls, leaveReports.calls],
+    [[], [], [], [], []],
+    'a section the account may not see is never read',
+  )
 })
 
 test('a global employee.read reports every live employee, and nothing else', async () => {
@@ -288,6 +376,11 @@ test('the route answers a session and refuses an anonymous caller', async () => 
         authorization: employeeHarness.authz,
         employees: employeeHarness.employees,
         leave: stubLeave({ pendingTotal: 3 }),
+        attendance: stubAttendance(),
+        corrections: stubQueue('queue'),
+        cancellations: stubQueue('listForReview'),
+        profileChanges: stubQueue('listForReview'),
+        leaveReports: stubLiability(),
         now: () => new Date(GENERATED_AT),
       }),
     },
@@ -317,4 +410,180 @@ test('the route answers a session and refuses an anonymous caller', async () => 
     })
     assert.equal(body.data.sections[1].included, false)
   })
+})
+
+// ---------------------------------------------------------------- the phase 4 sections
+
+/**
+ * One permission, one section.
+ *
+ * The table is the contract: a section is reported exactly when its own permission is held, and the
+ * other six are then omitted with a reason. Iterating it means a new section cannot be added with a
+ * permission nobody can hold, or with another section's permission.
+ */
+test('each section appears exactly when its own permission is held, and never otherwise', async () => {
+  for (const [key, permission] of Object.entries(SECTION_PERMISSION)) {
+    const { service } = harness({
+      access: scopedEmployeeAccess({ scopeType: 'GLOBAL', permissions: [permission] }),
+    })
+
+    const summary = await service.summary({ userId: USER.subject })
+    const included = summary.sections.filter((section) => section.included === true)
+
+    assert.deepEqual(included.map((section) => section.key), [key], `${permission} opens ${key}`)
+    assert.deepEqual(
+      summary.sections.filter((section) => section.included !== true).map((section) => section.reason),
+      Array(6).fill(SECTION_OMISSION.PERMISSION_NOT_HELD),
+      'and every other section says why it is missing',
+    )
+  }
+})
+
+test("today's attendance counts the business day the server resolved, grouped by status", async () => {
+  const attendance = stubAttendance({ records: 3, byStatus: { PRESENT: 2, LATE: 1 } })
+  const { service } = harness({
+    access: scopedEmployeeAccess({ scopeType: 'GLOBAL', permissions: ['attendance.read'] }),
+    attendance,
+  })
+
+  const summary = await service.summary({ userId: USER.subject })
+
+  assert.deepEqual(sectionOf(summary, DASHBOARD_SECTION.ATTENDANCE_TODAY).data, {
+    date: TODAY,
+    records: 3,
+    byStatus: { LATE: 1, PRESENT: 2 },
+  })
+  assert.deepEqual(
+    attendance.calls,
+    [
+      {
+        query: { from: TODAY, to: TODAY, groupBy: 'status' },
+        context: { userId: USER.subject },
+      },
+    ],
+    'the report is asked for one day, and it decides which records that day holds',
+  )
+})
+
+test('a day with no attendance records is a zero the server stands behind', async () => {
+  const { service } = harness({
+    access: scopedEmployeeAccess({ scopeType: 'GLOBAL', permissions: ['attendance.read'] }),
+  })
+
+  const section = sectionOf(
+    await service.summary({ userId: USER.subject }),
+    DASHBOARD_SECTION.ATTENDANCE_TODAY,
+  )
+
+  assert.equal(section.included, true, 'an empty day is not an omitted section')
+  assert.deepEqual(section.data, { date: TODAY, records: 0, byStatus: {} })
+})
+
+test('the three queues are read by their first pending row, and only the total is kept', async () => {
+  const corrections = stubQueue('queue', { total: 3 })
+  const cancellations = stubQueue('listForReview', { total: 2 })
+  const profileChanges = stubQueue('listForReview', { total: 1 })
+
+  const { service } = harness({
+    access: scopedEmployeeAccess({
+      scopeType: 'GLOBAL',
+      permissions: ['attendance.approve', 'leave.update', 'employee.update'],
+    }),
+    corrections,
+    cancellations,
+    profileChanges,
+  })
+
+  const summary = await service.summary({ userId: USER.subject })
+
+  assert.deepEqual(sectionOf(summary, DASHBOARD_SECTION.ATTENDANCE_CORRECTIONS).data, {
+    pendingCorrections: 3,
+  })
+  assert.deepEqual(sectionOf(summary, DASHBOARD_SECTION.LEAVE_CANCELLATIONS).data, {
+    pendingCancellations: 2,
+  })
+  assert.deepEqual(sectionOf(summary, DASHBOARD_SECTION.PROFILE_CHANGES).data, {
+    pendingProfileChanges: 1,
+  })
+
+  const firstPending = { page: 1, pageSize: 1, status: 'PENDING' }
+  assert.deepEqual(corrections.calls, [[firstPending, { userId: USER.subject }]])
+  assert.deepEqual(cancellations.calls, [[{ user: { id: USER.subject }, query: firstPending }]])
+  assert.deepEqual(profileChanges.calls, [[{ user: { id: USER.subject }, query: firstPending }]])
+  assert.equal(
+    JSON.stringify(summary).includes('requests'),
+    false,
+    'no row, and nothing a row carries, reaches the dashboard',
+  )
+})
+
+test('the balance overview reduces the liability report to two totals and keeps its rows behind', async () => {
+  const leaveReports = stubLiability({ periodYear: 2026, balances: 2, availableDays: 17.5 })
+  const { service } = harness({
+    access: scopedEmployeeAccess({ scopeType: 'GLOBAL', permissions: ['leave_balance.read'] }),
+    leaveReports,
+  })
+
+  const summary = await service.summary({ userId: USER.subject })
+  const section = sectionOf(summary, DASHBOARD_SECTION.LEAVE_BALANCES)
+
+  assert.deepEqual(section.data, { periodYear: 2026, balances: 2, availableDays: 17.5 })
+  assert.deepEqual(leaveReports.calls, [{ user: { userId: USER.subject }, periodYear: 2026 }])
+  assert.equal(JSON.stringify(summary).includes('employee-0'), false, 'per-employee rows are not copied')
+})
+
+test('one failing section leaves the other six answering', async () => {
+  const warnings = []
+  const { service } = harness({
+    access: scopedEmployeeAccess({
+      scopeType: 'GLOBAL',
+      permissions: Object.values(SECTION_PERMISSION),
+    }),
+    leave: stubLeave({ pendingTotal: 4 }),
+    attendance: stubAttendance({ records: 2, byStatus: { PRESENT: 2 } }),
+    corrections: stubQueue('queue', { total: 1 }),
+    cancellations: stubQueue('listForReview', { total: 1 }),
+    profileChanges: stubQueue('listForReview', { total: 1 }),
+    leaveReports: stubLiability({ balances: 1, availableDays: 12 }),
+    logger: { warn: (message) => warnings.push(message) },
+  })
+
+  // The liability report is the expensive one; make it fail the way a broken query would.
+  const failing = harness({
+    access: scopedEmployeeAccess({
+      scopeType: 'GLOBAL',
+      permissions: Object.values(SECTION_PERMISSION),
+    }),
+    leaveReports: stubLiability({ error: new Error('ledger timeout') }),
+    logger: { warn: (message) => warnings.push(message) },
+  })
+
+  const healthy = await service.summary({ userId: USER.subject })
+  const partial = await failing.service.summary({ userId: USER.subject })
+
+  assert.equal(healthy.sections.every((section) => section.included === true), true)
+  assert.deepEqual(
+    partial.sections.filter((section) => section.included === true).map((section) => section.key),
+    [
+      DASHBOARD_SECTION.WORKFORCE,
+      DASHBOARD_SECTION.ATTENDANCE_TODAY,
+      DASHBOARD_SECTION.LEAVE,
+      DASHBOARD_SECTION.LEAVE_CANCELLATIONS,
+      DASHBOARD_SECTION.ATTENDANCE_CORRECTIONS,
+      DASHBOARD_SECTION.PROFILE_CHANGES,
+    ],
+    'a partial dashboard is six real sections and one explanation',
+  )
+  assert.deepEqual(sectionOf(partial, DASHBOARD_SECTION.LEAVE_BALANCES), {
+    key: DASHBOARD_SECTION.LEAVE_BALANCES,
+    permission: 'leave_balance.read',
+    included: false,
+    reason: SECTION_OMISSION.UNAVAILABLE,
+  })
+  assert.equal(
+    JSON.stringify(partial).includes('ledger timeout'),
+    false,
+    'the failure is logged, not published',
+  )
+  assert.equal(warnings.length, 1)
 })

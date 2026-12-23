@@ -314,6 +314,19 @@ export function validateLeavePolicyPayload(payload = {}, { partial = false } = {
     ])
   }
 
+  // A threshold says *when* a document is needed, never *whether*: the pair
+  // `documentRequiredAfterDays` + `requiresDocument: false` contradicts itself and the database
+  // refuses the row with a check constraint. Refusing it here turns a `500` into a field message.
+  if (values.documentRequiredAfterDays !== undefined && values.documentRequiredAfterDays !== null
+    && values.requiresDocument === false) {
+    throw new ValidationError('Validation failed', [
+      {
+        field: 'documentRequiredAfterDays',
+        message: 'requires "requiresDocument" to be true: a threshold says when the document is needed, not whether',
+      },
+    ])
+  }
+
   return values
 }
 
@@ -404,6 +417,17 @@ export function validateLeaveAccrualRunPayload(payload = {}) {
 
 export function validateLeaveCancellationPayload(payload = {}) {
   return validatePayload(payload, LEAVE_CANCELLATION_RULES)
+}
+
+/**
+ * The window a leave report covers.
+ *
+ * A leave report answers "how much leave in this period", so the period is the question: both ends
+ * are required and a missing or unparseable one is a `400`, not a server error from an invalid
+ * `Date` reaching the query (the reports used to build the range with string interpolation).
+ */
+export function validateLeaveReportQuery(query = {}) {
+  return parseDateRange(query, { required: true })
 }
 
 export function validateLeaveListQuery(query = {}) {

@@ -438,6 +438,35 @@ test('a colliding application number is retried rather than failing the request'
   assert.equal(applications.length, 1)
 })
 
+test('a malformed identifier is refused as a validation error, not as a server failure', async () => {
+  const workspace = harness()
+  const { service } = workspace
+
+  await withBalance(workspace)
+
+  // The drivers raise on the uuid comparison before any handler can refuse the value, which used to
+  // surface as a `500` on four leave routes while employees, branches and attendance answered `400`.
+  const cases = [
+    () => service.get({ user: { userId: USER.subject }, applicationId: 'not-a-uuid' }),
+    () => service.submit({ employeeId: LEAVE_EMPLOYEE.standard, actor: EMPLOYEE_ACTOR, applicationId: 'not-a-uuid' }),
+    () => service.withdraw({ employeeId: LEAVE_EMPLOYEE.standard, actor: EMPLOYEE_ACTOR, applicationId: 'not-a-uuid' }),
+    () =>
+      service.approve({
+        applicationId: 'not-a-uuid',
+        user: HR_USER,
+        actor: HR_ACTOR,
+      }),
+  ]
+
+  for (const attempt of cases) {
+    await assert.rejects(attempt, (error) => {
+      assert.equal(error.statusCode, 400)
+      assert.equal(error.details[0].field, 'applicationId')
+      return true
+    })
+  }
+})
+
 test('a decision computed against a stale row is refused and writes nothing', async () => {
   const workspace = harness()
   const { db, service } = workspace

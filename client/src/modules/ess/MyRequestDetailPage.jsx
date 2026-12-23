@@ -1,14 +1,17 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { cancelCorrection } from '../../api/attendance.js'
 import { fetchRequest } from '../../api/ess.js'
 import { withdrawRequest } from '../../api/leave.js'
-import { ESS_ROUTES } from '../../ess/paths.js'
-import { REQUEST_TYPE, describeRequestDetail } from '../../ess/requestsViewModel.js'
 import { ESS_STATUS } from '../../ess/viewModel.js'
+import { REQUEST_TYPE, describeRequestDetail } from '../../ess/requestsViewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
-import { DetailList, EssFailure, EssLoading } from './EssStates.jsx'
+import DataTable from '../../components/data/DataTable.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
+import { DetailList, EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 import { StatusPill } from './AttendanceUi.jsx'
 
 /**
@@ -21,6 +24,28 @@ import { StatusPill } from './AttendanceUi.jsx'
  * records — step names and counts, never the people who signed. A correction shows what was asked
  * for and what was decided. Neither screen offers a decision: the employee is not an approver here.
  */
+
+const DAY_COLUMNS = Object.freeze([
+  {
+    key: 'date',
+    header: 'Date',
+    width: '190px',
+    render: (day) => (
+      <span className="org-cell">
+        {day.date}
+        <span className="org-cell__meta">{day.weekday ?? '—'}</span>
+      </span>
+    ),
+  },
+  { key: 'amount', header: 'Amount', width: '130px', render: (day) => day.amount ?? 'No amount recorded' },
+  { key: 'portion', header: 'Portion', width: '150px', render: (day) => day.portion ?? '—' },
+  {
+    key: 'workingDay',
+    header: 'Day',
+    width: '150px',
+    render: (day) => (day.isWorkingDay ? 'Working day' : 'Non-working day'),
+  },
+])
 
 function ApprovalSteps({ steps }) {
   if (steps.length === 0) return null
@@ -73,11 +98,7 @@ function MyRequestDetailPage() {
   const actionPending = withdrawLeave.pending || cancelCorrectionRequest.pending
 
   return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.REQUESTS}>Back to my requests</Link>
-      </p>
-
+    <div className="org-page">
       {status === ESS_STATUS.LOADING ? <EssLoading label="Loading this request" /> : null}
 
       {status === ESS_STATUS.ERROR && failure !== null ? (
@@ -86,82 +107,61 @@ function MyRequestDetailPage() {
 
       {status === ESS_STATUS.READY && detail !== null ? (
         <>
-          <section className="panel ess-section ess-hero">
-            <div>
-              <p className="ess-hero__eyebrow">{detail.typeLabel}</p>
-              <h2 className="ess-hero__name">{detail.title}</h2>
-              {detail.lines.length > 0 ? (
-                <p className="ess-hero__meta">{detail.lines.join(' · ')}</p>
-              ) : null}
-            </div>
-            <StatusPill status={detail.status} label={detail.statusLabel} />
-          </section>
-
-          <section className="panel ess-section">
-            <h2 className="panel__title">Details</h2>
+          <Card
+            title={detail.title}
+            description={detail.lines.join(' · ') || detail.typeLabel}
+            actions={
+              <>
+                <StatusPill status={detail.status} label={detail.statusLabel} />
+                {detail.request.canWithdraw === true ? (
+                  <Button variant="secondary" size="sm" loading={actionPending} onClick={withdraw}>
+                    Withdraw this request
+                  </Button>
+                ) : null}
+              </>
+            }
+          >
             <DetailList rows={detail.rows} emptyLabel="This request carries no further detail." />
 
             {detail.approval !== null && detail.approval.stepName !== null ? (
-              <p className="ess-request__approval">
+              <p className="org-page__hint">
                 Waiting at {detail.approval.stepName}
                 {detail.approval.progress === null ? '' : ` · ${detail.approval.progress}`}
               </p>
             ) : null}
 
             {actionFailure !== null ? (
-              <p className="att-message att-message--error" role="alert">
+              <InlineNotice tone="danger" attention>
                 {actionFailure.message}
-              </p>
+              </InlineNotice>
             ) : null}
-            {notice !== null ? (
-              <p className="att-message att-message--ok" role="status">
-                {notice}
-              </p>
-            ) : null}
-
-            {detail.request.canWithdraw === true ? (
-              <div className="ess-request__actions">
-                <button type="button" className="ess-action" disabled={actionPending} onClick={withdraw}>
-                  {actionPending ? 'Withdrawing…' : 'Withdraw this request'}
-                </button>
-              </div>
-            ) : null}
-          </section>
+            {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
+          </Card>
 
           {detail.approvalSteps.length > 0 ? (
-            <section className="panel ess-section">
-              <h2 className="panel__title">Approval progress</h2>
-              <p className="panel__text">
-                The steps this request has to pass. Names of the people who decide are not shown.
-              </p>
+            <Card
+              title="Approval progress"
+              description="The steps this request has to pass. Names of the people who decide are not shown."
+            >
               <ApprovalSteps steps={detail.approvalSteps} />
-            </section>
+            </Card>
           ) : null}
 
           {detail.days.length > 0 ? (
-            <section className="panel ess-section">
-              <h2 className="panel__title">Leave days</h2>
-              <ul className="ess-request-list">
-                {detail.days.map((day) => (
-                  <li className="ess-day" key={day.key}>
-                    <span className="ess-day__date">
-                      {day.date}
-                      {day.weekday === null ? '' : ` · ${day.weekday}`}
-                    </span>
-                    <span className="ess-day__meta">
-                      {[day.amount, day.portion, day.isWorkingDay ? null : 'Non-working day']
-                        .filter((part) => part !== null)
-                        .join(' · ') || 'No amount recorded'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <Card title="Leave days">
+              <DataTable
+                columns={DAY_COLUMNS}
+                rows={detail.days}
+                rowKey="key"
+                caption="The days this application covers, as the server recorded them."
+                dense
+                emptyState={<EssEmpty title="No days are recorded for this request." />}
+              />
+            </Card>
           ) : null}
 
           {detail.history.length > 0 ? (
-            <section className="panel ess-section">
-              <h2 className="panel__title">Status history</h2>
+            <Card title="Status history">
               <ol className="ess-timeline">
                 {detail.history.map((entry) => (
                   <li className="ess-timeline__item" key={entry.key}>
@@ -173,7 +173,7 @@ function MyRequestDetailPage() {
                   </li>
                 ))}
               </ol>
-            </section>
+            </Card>
           ) : null}
         </>
       ) : null}

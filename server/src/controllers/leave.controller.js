@@ -53,9 +53,13 @@ export function createLeaveController({
 
     // `parseListQuery` nests the validated filters; reading them off the root silently dropped
     // every filter the client sent, so they are spread from `filters` explicitly.
+    //
+    // The range members are `null` when the client bounded only one end, or neither. They are
+    // omitted rather than passed on, so nothing downstream has to decide what a null date means.
     return {
       ...parsed.filters,
-      ...parsed.range,
+      ...(parsed.range.from === null ? {} : { from: parsed.range.from }),
+      ...(parsed.range.to === null ? {} : { to: parsed.range.to }),
       page: parsed.page,
       pageSize: parsed.pageSize,
     }

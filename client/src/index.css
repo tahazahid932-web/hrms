@@ -1,5 +1,5 @@
 /* One stylesheet entry, imports only. Order is the cascade: tokens, then element defaults, then
-   layout, then components, then module and page styles, then the existing feature stylesheets. */
+   layout, then components, then module and page styles, then the feature stylesheets the older modules still own. */
 @import './styles/reset.css';
 @import './styles/theme.css';
 @import './styles/base.css';
@@ -29,7 +29,8 @@
 @import './styles/modules/employees.css';
 @import './styles/modules/attendance.css';
 @import './styles/modules/schedule.css';
+@import './styles/modules/leave.css';
+@import './styles/modules/ess.css';
 @import './styles/pages/landing.css';
 
 @import './styles/auth.css';
-@import './styles/ess.css';

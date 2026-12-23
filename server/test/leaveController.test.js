@@ -207,6 +207,48 @@ test('self-service balances are served from the employee resolved from the sessi
   assert.ok(response.body.data.balances.length > 0)
 })
 
+/**
+ * The `where` clause the list hands the database, captured from the `count` call.
+ *
+ * The fake database tolerates an invalid Date (it simply matches nothing) where Prisma refuses it,
+ * so asserting on rows returned would let a 500 through. The clause is the observable that matters.
+ */
+function captureListWhere(db) {
+  const calls = []
+  const original = db.leaveApplication.count
+
+  db.leaveApplication.count = async (args) => {
+    calls.push(args?.where ?? null)
+    return original.call(db.leaveApplication, args)
+  }
+
+  return calls
+}
+
+test('the application list sends no date bound when the request names none', async () => {
+  // The range parser reports an absent bound as `null`, and the service read only `undefined` as
+  // "unbounded". A `null` became `new Date('nullT00:00:00.000Z')` — an invalid Date that Prisma
+  // refused with a 500 on the first render of the list screen, which names no dates.
+  const { controller, db } = harness()
+  const wheres = captureListWhere(db)
+
+  const response = await invoke(controller.list, request({ userId: APPROVER.hr }))
+
+  assert.equal(response.status, 200)
+  assert.equal(wheres.length > 0, true)
+  assert.equal(Object.hasOwn(wheres[0], 'startDate'), false)
+
+  // One bound is still a bound, and it must be a real date rather than half of one.
+  const bounded = await invoke(controller.list, request({ userId: APPROVER.hr, query: { from: TODAY } }))
+
+  assert.equal(bounded.status, 200)
+  const range = wheres[wheres.length - 1].startDate
+  assert.equal(range.gte instanceof Date, true)
+  assert.equal(Number.isNaN(range.gte.getTime()), false)
+  assert.equal(range.gte.toISOString(), `${TODAY}T00:00:00.000Z`)
+  assert.equal(Object.hasOwn(range, 'lte'), false)
+})
+
 test('a balance statement for an employee outside the caller scope is refused', async () => {
   const { controller } = harness({ seed: twoEmployeeSeed() })
 

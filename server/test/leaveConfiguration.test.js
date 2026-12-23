@@ -60,6 +60,22 @@ test('the seed creates every approved type, policy and the default workflow once
   assert.equal(second.workflow.created, false)
 })
 
+test('a seeded document threshold always names a document requirement', async () => {
+  const { db, configuration } = harness()
+  await configuration.seedDefaults({ actor: ACTOR })
+
+  const policies = await db.leavePolicy.findMany({})
+  const withThreshold = policies.filter((policy) => policy.documentRequiredAfterDays !== null)
+
+  // `chk_leave_policy_document` refuses a threshold on a row that does not require a document, and a
+  // fake database cannot see that constraint: the sick rows shipped with the contradiction and the
+  // seed failed the first time it met PostgreSQL.
+  assert.ok(withThreshold.length > 0)
+  for (const policy of withThreshold) {
+    assert.equal(policy.requiresDocument, true, `${policy.code} sets a threshold and must require a document`)
+  }
+})
+
 test('every seeded policy records what is actually known about its statutory position', async () => {
   const { db, configuration } = harness()
   await configuration.seedDefaults({ actor: ACTOR })

@@ -24,7 +24,7 @@ All three must be green before a change is complete:
 | Gate | Command | Passes when |
 |---|---|---|
 | Lint | `npm run lint` | No output. A warning is a defect, not a style note |
-| Tests | `npm test` | 377 tests pass (240 through Phase 2 + 137 data-layer tests in Phase 3). A bare `node --test` reports one extra, because it runs `test/support/*.js` as an empty file; `node --test test/*.test.js` is the exact count |
+| Tests | `npm test` | 615 tests pass (240 through Phase 2, 137 data-layer tests in Phase 3, and the shell, capability and per-module tests since, including the 12 in `test/essRedesign.test.js` that pin the self-service redesign and the 17 in `test/peopleProfileChanges.test.js`). A bare `node --test` reports one extra, because it runs `test/support/*.js` as an empty file; `node --test test/*.test.js` is the exact count |
 | Build | `npm run build` | Builds without warnings; the dev-only `/__ui` gallery is **absent** from `dist/assets/*.js` |
 
 ## Layout

@@ -1,14 +1,19 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { fetchDocumentTypes, fetchDocuments, uploadDocument } from '../../api/ess.js'
-import { ESS_ROUTES } from '../../ess/paths.js'
 import { DOCUMENT_STATUS_LABELS, describeDocuments } from '../../ess/requestsViewModel.js'
 import { ESS_STATUS } from '../../ess/viewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
 import { useSelfEmployment } from '../../hooks/useSelfEmployment.js'
-import { EssFailure, EssLoading } from './EssStates.jsx'
+import DataTable from '../../components/data/DataTable.jsx'
+import PaginationBar from '../../components/data/PaginationBar.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
+import Select from '../../components/ui/Select.jsx'
+import TextField from '../../components/ui/TextField.jsx'
 import { StatusPill } from './AttendanceUi.jsx'
+import { EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 
 /**
  * My Documents (ESS-05, with uploads from ESS-07).
@@ -33,6 +38,11 @@ const EMPTY_UPLOAD = Object.freeze({
   issueDate: '',
   expiryDate: '',
 })
+
+const STATUS_FILTERS = Object.freeze([
+  { value: '', label: 'Any status' },
+  ...Object.entries(DOCUMENT_STATUS_LABELS).map(([value, label]) => ({ value, label })),
+])
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return null
@@ -107,181 +117,137 @@ function DocumentUploadForm({ types, limits, onUploaded }) {
   }
 
   if (types.length === 0) {
-    return <p className="ess-empty">No document type is open for upload at the moment.</p>
+    return <EssEmpty title="No document type is open for upload at the moment." />
   }
 
   return (
-    <form className="att-form" onSubmit={onSubmit} noValidate>
-      <div className="att-form__row">
-        <div className="att-form__field">
-          <label htmlFor="doc-type">Document</label>
-          <select
-            id="doc-type"
-            value={form.documentTypeId}
-            onChange={update('documentTypeId')}
-            aria-invalid={errors.documentTypeId ? 'true' : undefined}
-            disabled={upload.pending}
-          >
-            <option value="">Choose a document</option>
-            {types.map((type) => (
-              <option key={type.id} value={type.id}>
-                {type.name}
-              </option>
-            ))}
-          </select>
-          {errors.documentTypeId ? <p className="att-form__error">{errors.documentTypeId}</p> : null}
-        </div>
-
-        <div className="att-form__field">
-          <label htmlFor="doc-file">File</label>
-          <input
-            id="doc-file"
-            type="file"
-            accept={accepted.join(',')}
-            onChange={chooseFile}
-            aria-invalid={errors.file ? 'true' : undefined}
-            disabled={upload.pending}
-          />
-          {errors.file ? <p className="att-form__error">{errors.file}</p> : null}
-          {maxBytes === null ? null : (
-            <p className="att-form__hint">PDF or image, up to {formatBytes(maxBytes)}.</p>
-          )}
-        </div>
+    <form className="ess-form" onSubmit={onSubmit} noValidate>
+      <div className="ess-form__row">
+        <Select
+          label="Document"
+          placeholder="Choose a document"
+          options={types.map((type) => ({ value: type.id, label: type.name }))}
+          value={form.documentTypeId}
+          onChange={update('documentTypeId')}
+          error={errors.documentTypeId ?? null}
+          disabled={upload.pending}
+        />
+        <TextField
+          label="File"
+          type="file"
+          accept={accepted.join(',')}
+          onChange={chooseFile}
+          error={errors.file ?? null}
+          hint={maxBytes === null ? null : `PDF or image, up to ${formatBytes(maxBytes)}.`}
+          disabled={upload.pending}
+        />
       </div>
 
-      <div className="att-form__row">
-        <div className="att-form__field">
-          <label htmlFor="doc-number">Reference on the document (optional)</label>
-          <input
-            id="doc-number"
-            type="text"
-            maxLength={64}
-            value={form.documentNumber}
-            onChange={update('documentNumber')}
-            disabled={upload.pending}
-          />
-        </div>
-
-        <div className="att-form__field">
-          <label htmlFor="doc-issued">Issued on (optional)</label>
-          <input
-            id="doc-issued"
-            type="date"
-            value={form.issueDate}
-            onChange={update('issueDate')}
-            disabled={upload.pending}
-          />
-        </div>
-
-        <div className="att-form__field">
-          <label htmlFor="doc-expiry">
-            {selected !== null && selected.requiresExpiry === true ? 'Expires on' : 'Expires on (optional)'}
-          </label>
-          <input
-            id="doc-expiry"
-            type="date"
-            value={form.expiryDate}
-            onChange={update('expiryDate')}
-            aria-invalid={errors.expiryDate ? 'true' : undefined}
-            disabled={upload.pending}
-          />
-          {errors.expiryDate ? <p className="att-form__error">{errors.expiryDate}</p> : null}
-        </div>
+      <div className="ess-form__row ess-form__row--three">
+        <TextField
+          label="Reference on the document (optional)"
+          maxLength={64}
+          value={form.documentNumber}
+          onChange={update('documentNumber')}
+          disabled={upload.pending}
+        />
+        <TextField
+          label="Issued on (optional)"
+          type="date"
+          value={form.issueDate}
+          onChange={update('issueDate')}
+          disabled={upload.pending}
+        />
+        <TextField
+          label={
+            selected !== null && selected.requiresExpiry === true
+              ? 'Expires on'
+              : 'Expires on (optional)'
+          }
+          type="date"
+          value={form.expiryDate}
+          onChange={update('expiryDate')}
+          error={errors.expiryDate ?? null}
+          disabled={upload.pending}
+        />
       </div>
 
-      <p className="att-form__hint">
+      <p className="org-page__hint">
         An upload is a submission, not a verification: your document is marked as awaiting review
         until Human Resources checks it.
       </p>
 
-      <div className="att-form__actions">
-        <button type="submit" className="ess-action ess-action--primary" disabled={upload.pending}>
-          {upload.pending ? 'Uploading…' : 'Upload document'}
-        </button>
+      <div className="ess-form__actions">
+        <Button type="submit" loading={upload.pending}>
+          Upload document
+        </Button>
       </div>
 
       {upload.failure !== null ? (
-        <p className="att-message att-message--error" role="alert">
+        <InlineNotice tone="danger" attention>
           {upload.failure.message}
-        </p>
+        </InlineNotice>
       ) : null}
 
-      {notice !== null ? (
-        <p className="att-message att-message--ok" role="status">
-          {notice}
-        </p>
-      ) : null}
+      {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
     </form>
   )
 }
 
-const STATUS_FILTERS = Object.freeze([
-  { value: '', label: 'Any status' },
-  ...Object.entries(DOCUMENT_STATUS_LABELS).map(([value, label]) => ({ value, label })),
+const DOCUMENT_COLUMNS = Object.freeze([
+  {
+    key: 'title',
+    header: 'Document',
+    render: (row) => (
+      <span className="org-cell">
+        {row.title}
+        <span className="org-cell__meta">{row.typeLabel ?? 'Type not recorded'}</span>
+        {row.isMandatory ? <span className="org-cell__meta">Required on file</span> : null}
+        {row.rejectionReason !== null ? (
+          <span className="org-cell__meta">Returned for correction: {row.rejectionReason}</span>
+        ) : null}
+      </span>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    width: '170px',
+    render: (row) => <StatusPill status={row.status} label={row.statusLabel} />,
+  },
+  {
+    key: 'reference',
+    header: 'Reference',
+    width: '160px',
+    render: (row) => row.reference ?? '—',
+  },
+  {
+    key: 'dates',
+    header: 'Issued / expires',
+    width: '190px',
+    render: (row) => (
+      <span className="org-cell">
+        {row.issuedOn ?? 'No issue date'}
+        <span className="org-cell__meta">
+          {row.expiresOn === null ? 'No expiry date' : `Expires ${row.expiresOn}`}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: 'file',
+    header: 'File',
+    width: '200px',
+    render: (row) => (
+      <span className="org-cell">
+        {row.fileLabel ?? 'No file recorded'}
+        {row.verifiedOn === null ? null : (
+          <span className="org-cell__meta">Checked {row.verifiedOn}</span>
+        )}
+      </span>
+    ),
+  },
 ])
-
-function DocumentList({ rows }) {
-  if (rows.length === 0) {
-    return <p className="ess-empty">No documents are on file in this view.</p>
-  }
-
-  return (
-    <ul className="ess-document-list">
-      {rows.map((row) => (
-        <li className="ess-document" key={row.key}>
-          <header className="ess-document__header">
-            <div>
-              <h3 className="ess-document__title">{row.title}</h3>
-              {row.typeLabel === null ? null : <p className="ess-document__type">{row.typeLabel}</p>}
-            </div>
-            <StatusPill status={row.status} label={row.statusLabel} />
-          </header>
-
-          <dl className="ess-document__facts">
-            {row.reference !== null ? (
-              <div>
-                <dt>Reference</dt>
-                <dd>{row.reference}</dd>
-              </div>
-            ) : null}
-            {row.issuedOn !== null ? (
-              <div>
-                <dt>Issued</dt>
-                <dd>{row.issuedOn}</dd>
-              </div>
-            ) : null}
-            {row.expiresOn !== null ? (
-              <div>
-                <dt>Expires</dt>
-                <dd>{row.expiresOn}</dd>
-              </div>
-            ) : null}
-            {row.verifiedOn !== null ? (
-              <div>
-                <dt>Checked</dt>
-                <dd>{row.verifiedOn}</dd>
-              </div>
-            ) : null}
-            {row.fileLabel !== null ? (
-              <div>
-                <dt>File</dt>
-                <dd>{row.fileLabel}</dd>
-              </div>
-            ) : null}
-          </dl>
-
-          {row.isMandatory ? <p className="ess-document__note">This document is required on file.</p> : null}
-
-          {row.rejectionReason !== null ? (
-            <p className="ess-document__note ess-document__note--error">
-              Returned for correction: {row.rejectionReason}
-            </p>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 function MyDocumentsPage() {
   const [status, setStatus] = useState('')
@@ -296,23 +262,16 @@ function MyDocumentsPage() {
   const employment = useSelfEmployment()
 
   return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.DASHBOARD}>Back to dashboard</Link>
-      </p>
-
-      <section className="panel ess-section">
-        <h2 className="panel__title">Upload a document</h2>
-        <p className="panel__text">
-          Add a document to your record. Human Resources reviews every upload before it counts as
-          verified.
-        </p>
-
+    <div className="org-page">
+      <Card
+        title="Upload a document"
+        description="Add a document to your record. Human Resources reviews every upload before it counts as verified."
+      >
         {employment.terminated ? (
-          <p className="ess-empty">
+          <InlineNotice tone="warning">
             Your employment has ended, so no new document can be uploaded. What is on file below
             stays visible.
-          </p>
+          </InlineNotice>
         ) : types.status === ESS_STATUS.ERROR && types.failure !== null ? (
           <EssFailure failure={types.failure} onRetry={types.reload} />
         ) : types.status === ESS_STATUS.READY ? (
@@ -324,35 +283,25 @@ function MyDocumentsPage() {
         ) : (
           <EssLoading label="Loading the document types" />
         )}
-      </section>
+      </Card>
 
-      <section className="panel ess-section">
-        <h2 className="panel__title">My documents</h2>
-        <p className="panel__text">
-          The documents your organization holds for you, with their verification state. Where a
-          document has been returned for correction, the reason is shown with it.
-        </p>
-
-        <div className="att-filter">
-          <div className="att-filter__field">
-            <label htmlFor="doc-status">Status</label>
-            <select
-              id="doc-status"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value)
-                setPage(1)
-              }}
-            >
-              {STATUS_FILTERS.map((filter) => (
-                <option key={filter.value} value={filter.value}>
-                  {filter.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
+      <Card
+        title="My documents"
+        description="The documents your organization holds for you, with their verification state. Where a document has been returned for correction, the reason is shown with it."
+        actions={
+          <Select
+            label="Status"
+            labelHidden
+            options={STATUS_FILTERS}
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value)
+              setPage(1)
+            }}
+            className="ess-filter__field"
+          />
+        }
+      >
         {loadStatus === ESS_STATUS.LOADING ? <EssLoading label="Loading your documents" /> : null}
 
         {loadStatus === ESS_STATUS.ERROR && failure !== null ? (
@@ -361,32 +310,27 @@ function MyDocumentsPage() {
 
         {loadStatus === ESS_STATUS.READY ? (
           <>
-            <DocumentList rows={list.rows} />
+            <DataTable
+              columns={DOCUMENT_COLUMNS}
+              rows={list.rows}
+              rowKey="key"
+              caption="The documents on file for you, newest first."
+              dense
+              emptyState={
+                <EssEmpty
+                  variant="filtered"
+                  title="No documents on file in this view"
+                  description="An upload appears here once the server has accepted it."
+                />
+              }
+            />
 
-            {list.pagination.label === null ? null : (
-              <nav className="ess-pagination" aria-label="Document pages">
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                  disabled={!list.pagination.hasPreviousPage}
-                >
-                  Previous
-                </button>
-                <span className="ess-pagination__label">{list.pagination.label}</span>
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={!list.pagination.hasNextPage}
-                >
-                  Next
-                </button>
-              </nav>
+            {list.pagination.page === null ? null : (
+              <PaginationBar pagination={list.pagination} onPageChange={setPage} />
             )}
           </>
         ) : null}
-      </section>
+      </Card>
     </div>
   )
 }

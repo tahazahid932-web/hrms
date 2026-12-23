@@ -282,22 +282,47 @@ test('an account with no role sees only the areas that need no permission', () =
   for (const item of items) assert.equal(item.permission, null)
 })
 
-test('the ready navigation draws the structure and time groups once their screens ship', () => {
-  // The organisation, attendance and schedule-configuration screens are live, so the five structure
-  // entries, the three attendance entries and the five schedule entries are ready, and so is the
-  // employee directory: both roles hold `employee.read`, `attendance.read` and `shift.read`, so both
-  // see all of it. The two lists are equal because both roles hold every read permission in these
-  // groups — the deliberate change the previous version of this test was waiting for, not an
-  // accident.
+test('the ready navigation follows the permissions each shipped screen names', () => {
+  // The organisation, attendance, schedule-configuration and leave screens are live, so their
+  // entries are ready and what a role sees is decided by its own grants. The two roles agree on the
+  // structure, attendance and schedule groups because both hold every read permission there. They
+  // part company on leave, which is the point: `DEPARTMENT_MANAGER` approves leave and reads
+  // balances, and holds neither `leave.update` (the cancellation queue) nor `leave_accrual.execute`
+  // (the accrual runs), so two leave screens are an administrator's.
   const structure = ['branches', 'locations', 'departments', 'designations', 'positions']
   const time = ['attendance-records', 'attendance-report', 'attendance-corrections']
   const schedule = ['schedule-setup', 'shifts', 'work-schedules', 'schedule-assignments', 'holidays']
+  const sharedLeave = ['leave-requests', 'leave-queue', 'leave-balances', 'leave-configuration', 'leave-reports']
 
   const manager = visibleIds(capabilitiesFromSession(sessionFor('DEPARTMENT_MANAGER')), { includePlanned: false })
   const admin = visibleIds(capabilitiesFromSession(sessionFor('SYSTEM_ADMIN')), { includePlanned: false })
 
-  assert.deepEqual(admin, ['dashboard', 'employees', ...structure, ...time, ...schedule])
-  assert.deepEqual(manager, admin)
+  // The order is each role's emphasis (see `NAV_EMPHASIS`), so the administrator reads structure
+  // first while a department manager reads their people and their leave queue first. Membership is
+  // what the grants decide; only the reading order is a product choice.
+  assert.deepEqual(admin, [
+    'dashboard',
+    ...structure,
+    'employees',
+    'profile-changes',
+    ...time,
+    ...schedule,
+    'leave-requests',
+    'leave-queue',
+    'leave-cancellations',
+    'leave-balances',
+    'leave-configuration',
+    'leave-reports',
+    'leave-accrual',
+  ])
+  assert.deepEqual(manager, [
+    'dashboard',
+    'employees',
+    ...sharedLeave,
+    ...time,
+    ...schedule,
+    ...structure,
+  ])
 })
 
 test('each structure screen is drawn for the permission it names, not for the group', () => {

@@ -25,6 +25,7 @@ import {
   scopeIncludes,
 } from './leaveScope.js'
 import { isUniqueViolation } from './leaveLedger.service.js'
+import { parseIdParam } from '../validation/common.js'
 
 /**
  * Leave request lifecycle (LM-4, LM-7).
@@ -665,13 +666,11 @@ export function createLeaveService({
   async function nextApplicationNumber(db) {
     const year = yearOf(today())
     const prefix = `LV-${year}-`
+    // The prefix carries the year the request was *created* in, so the greatest suffix is read from
+    // the numbers themselves. Selecting rows by `startDate` inside that year instead missed every
+    // request booked for a later year, and each of those reported a collision with the previous one.
     const rows = await db.leaveApplication.findMany({
-      where: {
-        startDate: {
-          gte: new Date(Date.UTC(year, 0, 1)),
-          lte: new Date(Date.UTC(year, 11, 31)),
-        },
-      },
+      where: { applicationNumber: { startsWith: prefix } },
       select: { applicationNumber: true },
     })
 
@@ -956,6 +955,7 @@ export function createLeaveService({
   /** Edit a draft. Only the owner, and only while it is a draft. */
   async function update({ employeeId, actor, applicationId, input }) {
     const db = getDb()
+    parseIdParam(applicationId, 'applicationId')
     const existing = await db.leaveApplication.findFirst({
       where: { id: applicationId },
       select: { ...BASE_SELECT, employeeId: true },
@@ -1073,6 +1073,7 @@ export function createLeaveService({
    */
   async function submit({ employeeId, actor, applicationId }) {
     const db = getDb()
+    parseIdParam(applicationId, 'applicationId')
 
     const outcome = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM leave_application WHERE id = ${applicationId}::uuid FOR UPDATE`
@@ -1312,6 +1313,7 @@ export function createLeaveService({
    */
   async function decide({ applicationId, user, actor, decision, comment = null }) {
     const db = getDb()
+    parseIdParam(applicationId, 'applicationId')
 
     if (user === null || user === undefined || typeof user.userId !== 'string') throw new ForbiddenError()
 
@@ -1386,6 +1388,7 @@ export function createLeaveService({
    */
   async function withdraw({ employeeId, actor, applicationId, reason = null }) {
     const db = getDb()
+    parseIdParam(applicationId, 'applicationId')
 
     const updated = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM leave_application WHERE id = ${applicationId}::uuid FOR UPDATE`
@@ -1577,6 +1580,7 @@ export function createLeaveService({
 
   async function get({ user, applicationId }) {
     const db = getDb()
+    parseIdParam(applicationId, 'applicationId')
     const application = await db.leaveApplication.findFirst({
       where: { id: applicationId },
       select: { ...DETAIL_SELECT, employeeId: true },
@@ -1672,16 +1676,21 @@ export function createLeaveService({
     // learns that the filter is not theirs to use, which is the same answer `get` gives.
     if (query.employeeId !== undefined) assertScopeIncludes(scope, query.employeeId)
 
+    // A date bound is optional on both ends, and `null` means the same as absent. Reading only
+    // `undefined` as absent turned a null into an invalid Date and a 500.
+    const from = query.from ?? null
+    const to = query.to ?? null
+
     const where = {
       ...(query.employeeId === undefined ? {} : { employeeId: query.employeeId }),
       ...(query.status === undefined ? {} : { status: query.status }),
       ...(query.leaveTypeId === undefined ? {} : { leaveTypeId: query.leaveTypeId }),
-      ...(query.from === undefined && query.to === undefined
+      ...(from === null && to === null
         ? {}
         : {
             startDate: {
-              ...(query.from === undefined ? {} : { gte: new Date(`${query.from}T00:00:00.000Z`) }),
-              ...(query.to === undefined ? {} : { lte: new Date(`${query.to}T00:00:00.000Z`) }),
+              ...(from === null ? {} : { gte: new Date(`${from}T00:00:00.000Z`) }),
+              ...(to === null ? {} : { lte: new Date(`${to}T00:00:00.000Z`) }),
             },
           }),
       // The scope filter is part of the query, not a post-filter, so a page is a page of rows the
