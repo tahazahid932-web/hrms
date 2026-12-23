@@ -50,8 +50,17 @@ docs/              backend and database documentation (kept in sync with code)
 
 - JavaScript/JSX only. No TypeScript, no `.ts`/`.tsx` files, no type annotations.
 - Server is ES modules; imports need the `.js` extension.
-- No Docker, no git commits, no remote, no database has been contacted. Migrations are prepared
-  and unapplied.
+- No Docker: the repository ships no `Dockerfile` or compose file and nothing in the build produces a
+  container. The PostgreSQL instance in CI is a disposable test service, not a deployment artifact.
+- The `origin` remote is `github.com/tahazahid932-web/hrms`. Commits go to a feature branch and reach
+  `main` through a reviewed pull request, never by pushing to `main` directly; CI runs on every push
+  and pull request.
+- Database access is confined to disposable databases. The integration suite refuses any target whose
+  database name does not end in `_test` (`test/integration/support.js`), so no test, script or routine
+  may be pointed at a shared or production database.
+- Migrations are committed in `prisma/migrations` and applied, not left prepared: CI applies the full
+  history to an empty database and then runs `npm run check:drift`. The deploy-only rule is under
+  *Production readiness*.
 - Exactly five system roles: `SYSTEM_ADMIN`, `HR_ADMIN`, `HR_MANAGER`, `OPERATIONS_MANAGER`,
   `DEPARTMENT_MANAGER`. There is no `EMPLOYEE` role; self-service is ownership-based.
 - Permission codes are `resource.action` with exactly one dot, and the action must exist in the
@@ -76,9 +85,10 @@ docs/              backend and database documentation (kept in sync with code)
 
 ## The client/server test boundary
 
-The client's contract tests import server source — `../server/src/validation/*.js`, the permission
-and role catalogues, the route table — so the two cannot drift silently. That only works while those
-modules are dependency-free: nothing in the validation or catalogue layer may import
+The client's contract tests import server source — five validation modules (`employee`, `employment`,
+`attendance`, `schedule`, `profileChange`) and two provisioning catalogues (`permissionCatalogue.js`,
+`roleCatalogue.js`) — so the two cannot drift silently. That only works while those modules are
+dependency-free: nothing in the validation or catalogue layer may import
 `@prisma/client`, `dotenv` or the database client. Enum lists live in `server/src/domain/enums.js`,
 pinned value-for-value to the generated client by `server/test/enumCatalogue.test.js`; pure date
 formatting is `server/src/utils/isoDate.js`, while anything needing `BUSINESS_TIMEZONE` stays in
