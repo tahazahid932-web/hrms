@@ -1,10 +1,14 @@
-import { EmployeeCategory, Gender, MaritalStatus } from '@prisma/client'
+import {
+  EMPLOYEE_CATEGORIES as EMPLOYEE_CATEGORY_VALUES,
+  GENDERS as GENDER_VALUES,
+  MARITAL_STATUSES as MARITAL_STATUS_VALUES,
+} from '../domain/enums.js'
 import { ValidationError } from '../utils/AppError.js'
 import { validatePayload } from './common.js'
 
-export const GENDERS = Object.values(Gender)
-export const MARITAL_STATUSES = Object.values(MaritalStatus)
-export const EMPLOYEE_CATEGORIES = Object.values(EmployeeCategory)
+export const GENDERS = [...GENDER_VALUES]
+export const MARITAL_STATUSES = [...MARITAL_STATUS_VALUES]
+export const EMPLOYEE_CATEGORIES = [...EMPLOYEE_CATEGORY_VALUES]
 
 /**
  * Employee validation (Milestone A5).

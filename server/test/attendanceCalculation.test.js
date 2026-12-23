@@ -15,8 +15,8 @@ import {
   isValidIsoDate,
   isoWeekdayOf,
   windowMinutes,
-  zonedWallClockToInstant,
 } from '../src/attendance/businessTime.js'
+import { zonedWallClockToInstant } from '../src/attendance/zonedTime.js'
 import { PLAN_REASON, resolveDayPlan } from '../src/attendance/schedulePlan.js'
 import { BRANCH, SCHEDULE, SHIFT, createAttendanceHarness, dayShiftRow, nightShiftRow } from './support/attendanceHarness.js'
 

@@ -5,8 +5,8 @@ import {
   parseIsoDate,
   wallClockOfTimeColumn,
   windowMinutes,
-  zonedWallClockToInstant,
 } from './businessTime.js'
+import { zonedWallClockToInstant } from './zonedTime.js'
 
 /**
  * Schedule resolution for one employee and one business date (A7.2).

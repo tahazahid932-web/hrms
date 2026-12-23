@@ -176,7 +176,21 @@ export function createLeaveLedgerService({
     } catch (error) {
       if (!isUniqueViolation(error)) throw error
 
-      const winner = await db.leaveAccrual.findFirst({ where: identity, select: ENTRY_SELECT })
+      // Another writer committed this exact entry first. Re-reading is how the loser converges on the
+      // winner instead of double-crediting — but that only works outside a transaction. Inside one,
+      // PostgreSQL has already aborted it (`25P02`), so the read fails too; the truthful answer is
+      // that this attempt cannot continue and the caller has to retry. Callers that hold the
+      // employee row lock (`lockEmployeeRow`) never reach either branch.
+      let winner
+      try {
+        winner = await db.leaveAccrual.findFirst({ where: identity, select: ENTRY_SELECT })
+      } catch {
+        throw new ConflictError(
+          'A concurrent request wrote this ledger entry first; retry the operation',
+          Object.entries(identity).map(([field, value]) => ({ field, message: String(value) })),
+        )
+      }
+
       if (winner === null || winner === undefined) throw error
 
       return { entry: winner, created: false }

@@ -74,6 +74,26 @@ docs/              backend and database documentation (kept in sync with code)
 - Literal route segments (`/me`, `/summary`, `/corrections`, `/finalization`) are registered before
   `/:id`.
 
+## The client/server test boundary
+
+The client's contract tests import server source — `../server/src/validation/*.js`, the permission
+and role catalogues, the route table — so the two cannot drift silently. That only works while those
+modules are dependency-free: nothing in the validation or catalogue layer may import
+`@prisma/client`, `dotenv` or the database client. Enum lists live in `server/src/domain/enums.js`,
+pinned value-for-value to the generated client by `server/test/enumCatalogue.test.js`; pure date
+formatting is `server/src/utils/isoDate.js`, while anything needing `BUSINESS_TIMEZONE` stays in
+`utils/businessDate.js` and `attendance/zonedTime.js`.
+
+The `client` CI job installs `client/` dependencies only. If it fails with `ERR_MODULE_NOT_FOUND`,
+a new server import has crossed that boundary: fix the layering, not the workflow.
+
+## Accrual runs serialise per employee
+
+`runMonthlyAccrual` takes `lockEmployeeRow` before planning, like every other ledger writer. Without
+the lock two concurrent runs both read "no entry for this period", the unique key rejects the loser,
+PostgreSQL aborts its transaction (so the ledger's `P2002` recovery cannot re-read) and the employee
+is reported as failed while the ledger still looks correct.
+
 ## Attendance module (A7) quick facts
 
 - `attendance.read` / `attendance.update` / `attendance.approve`; `shift.read|create|update`;

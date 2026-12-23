@@ -293,6 +293,12 @@ export function createLeaveAccrualService({
         }
 
         const applied = await transact(async (tx) => {
+          // Serialise this employee's ledger writes. Without the lock, two runs that overlap both
+          // read "no entry for this period" and both insert; the unique key then rejects the loser,
+          // which aborts its transaction and loses the rest of its work. With it, the second run
+          // waits and then finds the committed entry, so the race ends as a replay, not a failure.
+          await lockEmployeeRow(tx, employee.id)
+
           const planned = await planAccrualForEmployee({ db: tx, employee, types, period, window, fallbackWeeklyOffDays })
           const written = []
 

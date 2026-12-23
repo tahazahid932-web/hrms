@@ -1,7 +1,7 @@
-import { JobFamily } from '@prisma/client'
+import { JOB_FAMILIES as JOB_FAMILY_VALUES } from '../domain/enums.js'
 import { validatePayload } from './common.js'
 
-export const JOB_FAMILIES = Object.values(JobFamily)
+export const JOB_FAMILIES = [...JOB_FAMILY_VALUES]
 
 /**
  * A designation is a job title in the catalogue, not a headcount slot. No grading scale
