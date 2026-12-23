@@ -1,0 +1,241 @@
+/* Attendance administration.
+   The page shell, the cards and the fact list come from the organisation module: a page here is the
+   same stack of cards. What this module adds is only the report's own shape — a row of totals, a
+   breakdown with a bar, a dated series — plus the two-column change list a correction is read through.
+   Nothing here restyles a control that already exists. */
+
+/* ---------------------------------------------------------------- report totals */
+
+.att-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sw-space-3);
+  margin: 0 0 var(--sw-space-5);
+}
+
+.att-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  padding: var(--sw-space-3) var(--sw-space-4);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-surface-muted);
+}
+
+.att-total__label {
+  font-size: var(--sw-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sw-text-muted);
+}
+
+.att-total__value {
+  font-size: var(--sw-text-2xl);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+/* A window or a grouping name is a phrase, not a quantity, so it is set at reading size. */
+.att-total__value--small {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+}
+
+.att-section__title {
+  margin: var(--sw-space-5) 0 var(--sw-space-3);
+  font-size: var(--sw-text-md);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+/* ---------------------------------------------------------------- attention list */
+
+.att-attention {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.att-attention__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-2) 0;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.att-attention__item:last-child {
+  border-bottom: none;
+}
+
+.att-attention__count {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--sw-weight-semibold);
+}
+
+/* ---------------------------------------------------------------- breakdown */
+
+.att-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sw-space-3);
+  margin: 0 0 var(--sw-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.att-breakdown--column {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--sw-space-2);
+}
+
+.att-breakdown__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-3);
+  min-width: 0;
+}
+
+.att-breakdown__count {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--sw-weight-semibold);
+}
+
+.att-breakdown__share {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.att-breakdown__bar {
+  flex: 1;
+  min-width: 80px;
+  height: 8px;
+  border-radius: var(--sw-radius-full);
+  background: var(--sw-surface-muted);
+  overflow: hidden;
+}
+
+.att-breakdown__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--sw-radius-full);
+  background: var(--sw-accent);
+}
+
+/* ---------------------------------------------------------------- daily series */
+
+.att-daily {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.att-daily__row {
+  display: grid;
+  grid-template-columns: 110px 44px 1fr 48px;
+  align-items: center;
+  gap: var(--sw-space-3);
+}
+
+.att-daily__date {
+  font-variant-numeric: tabular-nums;
+}
+
+.att-daily__weekday {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+.att-daily__bar {
+  height: 10px;
+  border-radius: var(--sw-radius-full);
+  background: var(--sw-surface-muted);
+  overflow: hidden;
+}
+
+.att-daily__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--sw-radius-full);
+  background: var(--sw-accent);
+}
+
+.att-daily__count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- change list */
+
+.att-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  margin: 0 0 var(--sw-space-4);
+}
+
+.att-changes__row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--sw-space-3);
+  align-items: baseline;
+}
+
+.att-changes__field {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+.att-changes__values {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  margin: 0;
+}
+
+.att-changes__from {
+  color: var(--sw-text-muted);
+  text-decoration: line-through;
+}
+
+.att-changes__to {
+  font-weight: var(--sw-weight-semibold);
+}
+
+.att-changes__arrow {
+  color: var(--sw-text-muted);
+}
+
+.att-changes__empty {
+  margin: 0 0 var(--sw-space-4);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+/* In a table cell the same information is one line, not a definition list. */
+.att-changes--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--sw-space-2);
+  margin: 0;
+}
+
+.att-changes__inline-item {
+  font-size: var(--sw-text-sm);
+  white-space: nowrap;
+}
+
+.att-inline-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sw-space-1);
+}

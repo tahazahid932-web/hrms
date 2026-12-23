@@ -1,0 +1,15 @@
+/* Spacing scale on a 4 px grid. Components use these, never a literal pixel value, so padding
+   stays consistent between a button, a card and a table cell. */
+:root {
+  --sw-space-0: 0;
+  --sw-space-1: 4px;
+  --sw-space-2: 8px;
+  --sw-space-3: 12px;
+  --sw-space-4: 16px;
+  --sw-space-5: 20px;
+  --sw-space-6: 24px;
+  --sw-space-7: 32px;
+  --sw-space-8: 40px;
+  --sw-space-9: 48px;
+  --sw-space-10: 64px;
+}

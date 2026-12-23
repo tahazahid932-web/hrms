@@ -1,0 +1,616 @@
+/* ==========================================================================
+   Application shell: the grid, the sidebar, the header and the page canvas.
+   Every value here is a token; nothing below is module-specific.
+   ========================================================================== */
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: var(--sw-z-toast);
+  padding: 10px 16px;
+  background: var(--sw-surface);
+  border-radius: 0 0 var(--sw-radius) 0;
+  box-shadow: var(--sw-shadow-md);
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sw-sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--sw-bg);
+  transition: grid-template-columns var(--sw-duration) var(--sw-ease);
+}
+
+.app-shell.is-rail-collapsed {
+  grid-template-columns: var(--sw-sidebar-collapsed-width) minmax(0, 1fr);
+}
+
+.app-shell__scrim {
+  display: none;
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+.app-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-5);
+  width: 100%;
+  max-width: var(--sw-content-max);
+  margin: 0 auto;
+  padding: var(--sw-space-6) clamp(16px, 3vw, 32px) var(--sw-space-9);
+}
+
+/* A page inside a page: the container a screen uses when a section needs its own measure. */
+.page-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+  width: 100%;
+}
+
+.page-container--narrow {
+  max-width: 720px;
+}
+
+.page-container--wide {
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   Sidebar
+   ========================================================================== */
+
+.sidebar {
+  grid-column: 1;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sw-sidebar-top) 0%, var(--sw-sidebar-bottom) 100%);
+  color: var(--sw-sidebar-text);
+}
+
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-3);
+  flex: none;
+  height: var(--sw-topbar-height);
+  padding: 0 var(--sw-space-4);
+  border-bottom: 1px solid var(--sw-sidebar-divider);
+}
+
+.sidebar__brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-accent);
+  color: var(--sw-text-inverse);
+  font-size: var(--sw-text-xs);
+  font-weight: var(--sw-weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.sidebar__brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.sidebar__brand-name {
+  font-size: var(--sw-text-base);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text-inverse);
+}
+
+.sidebar__brand-tagline {
+  font-size: 10.5px;
+  font-weight: var(--sw-weight-medium);
+  letter-spacing: var(--sw-tracking-wider);
+  text-transform: uppercase;
+  color: var(--sw-sidebar-text-muted);
+}
+
+.sidebar__nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+  padding: var(--sw-space-4) var(--sw-space-3) var(--sw-space-6);
+  overflow-y: auto;
+}
+
+.nav-group__label {
+  padding: 0 10px var(--sw-space-2);
+  font-size: 10.5px;
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: var(--sw-tracking-wider);
+  text-transform: uppercase;
+  color: var(--sw-sidebar-text-muted);
+}
+
+.nav-group__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--sw-radius-sm);
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-sidebar-text);
+  white-space: nowrap;
+  transition: background-color var(--sw-duration-fast) ease, color var(--sw-duration-fast) ease;
+}
+
+.nav-item:hover {
+  background: var(--sw-sidebar-hover);
+  color: var(--sw-text-inverse);
+}
+
+.nav-item.is-active {
+  background: var(--sw-sidebar-active);
+  color: var(--sw-text-inverse);
+  font-weight: var(--sw-weight-semibold);
+}
+
+.nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: var(--sw-radius-pill);
+  background: #8fb4ff;
+}
+
+.nav-item__icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--sw-sidebar-text-muted);
+}
+
+.nav-item.is-active .nav-item__icon {
+  color: #8fb4ff;
+}
+
+.nav-item__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar__empty {
+  padding: var(--sw-space-3) var(--sw-space-4);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-sidebar-text-muted);
+}
+
+.sidebar__note {
+  flex: none;
+  display: flex;
+  gap: var(--sw-space-2);
+  margin: 0 var(--sw-space-3) var(--sw-space-4);
+  padding: var(--sw-space-3);
+  border: 1px solid var(--sw-sidebar-divider);
+  border-radius: var(--sw-radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.sidebar__note-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--sw-sidebar-text-muted);
+}
+
+.sidebar__note-text {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--sw-sidebar-text-muted);
+}
+
+/* ==========================================================================
+   Header
+   ========================================================================== */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--sw-z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-3);
+  flex: none;
+  height: var(--sw-topbar-height);
+  padding: 0 clamp(12px, 2.5vw, 24px);
+  background: var(--sw-surface);
+  border-bottom: 1px solid var(--sw-border);
+}
+
+/* The wordmark is redundant beside the sidebar; it appears only once the sidebar is off-canvas. */
+.topbar__brand {
+  display: none;
+  align-items: center;
+  gap: var(--sw-space-2);
+  min-width: 0;
+}
+
+.topbar__brand-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-accent);
+  color: var(--sw-text-inverse);
+  font-size: 10px;
+  font-weight: var(--sw-weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.topbar__brand-name {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+  white-space: nowrap;
+}
+
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-1);
+  margin-left: auto;
+}
+
+/* ==========================================================================
+   Account menu and notifications
+   ========================================================================== */
+
+.user-menu__trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--sw-radius);
+  border: 1px solid transparent;
+  transition: background-color var(--sw-duration-fast) ease, border-color var(--sw-duration-fast) ease;
+}
+
+.user-menu__trigger:hover,
+.user-menu__trigger[aria-expanded='true'] {
+  background: var(--sw-surface-muted);
+  border-color: var(--sw-border);
+}
+
+.user-menu__identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.user-menu__name {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu__role {
+  font-size: 11.5px;
+  color: var(--sw-text-muted);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu__chevron {
+  color: var(--sw-text-subtle);
+}
+
+.notifications {
+  position: relative;
+  display: inline-flex;
+}
+
+.notifications__count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-danger);
+  color: var(--sw-text-inverse);
+  font-size: 10px;
+  font-weight: var(--sw-weight-semibold);
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.notifications__header {
+  padding: var(--sw-space-2) var(--sw-space-3) var(--sw-space-1);
+}
+
+.notifications__state {
+  padding: var(--sw-space-2) var(--sw-space-3);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+.notifications__state--error {
+  color: var(--sw-danger);
+}
+
+.notifications__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.notifications__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sw-space-2) var(--sw-space-3);
+  border-top: 1px solid var(--sw-border);
+}
+
+.notifications__title {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-text);
+}
+
+.notifications__title.is-unread {
+  font-weight: var(--sw-weight-semibold);
+}
+
+.notifications__message {
+  font-size: 12.5px;
+  color: var(--sw-text-muted);
+}
+
+.notifications__time {
+  font-size: 11.5px;
+  color: var(--sw-text-subtle);
+}
+
+/* ==========================================================================
+   The legacy panel surface
+   Kept for the eleven employee self-service screens, which this phase does not
+   rebuild (roadmap Phase 10). New screens use <Card>.
+   ========================================================================== */
+
+.panel {
+  padding: 22px;
+  background: var(--sw-surface);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-lg);
+  box-shadow: var(--sw-shadow-xs);
+}
+
+.panel__title {
+  font-size: var(--sw-text-lg);
+  color: var(--sw-text);
+}
+
+.panel__text {
+  margin-top: var(--sw-space-2);
+  max-width: var(--sw-prose-max);
+  font-size: 13.5px;
+  color: var(--sw-text-muted);
+}
+
+.panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  margin-top: var(--sw-space-3);
+  padding-left: 18px;
+  list-style: disc;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+/* ==========================================================================
+   Standalone pages (landing, router failure) outside the shell
+   ========================================================================== */
+
+.standalone {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: clamp(20px, 5vw, 48px);
+  background: var(--sw-bg);
+}
+
+.standalone__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  width: 100%;
+  max-width: 560px;
+  padding: clamp(24px, 4vw, 36px);
+  background: var(--sw-surface);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-lg);
+}
+
+.standalone__eyebrow {
+  font-size: 11px;
+  font-weight: var(--sw-weight-bold);
+  letter-spacing: var(--sw-tracking-wide);
+  text-transform: uppercase;
+  color: var(--sw-accent-strong);
+}
+
+.standalone__title {
+  font-size: var(--sw-text-2xl);
+  color: var(--sw-text);
+}
+
+.standalone__text {
+  font-size: 13.5px;
+  color: var(--sw-text-muted);
+}
+
+.standalone__links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--sw-space-1);
+  padding-top: var(--sw-space-3);
+  border-top: 1px solid var(--sw-border);
+}
+
+.standalone__link {
+  padding: var(--sw-space-2) 10px;
+  border-radius: var(--sw-radius-sm);
+  font-size: 13.5px;
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-accent-strong);
+  transition: background-color var(--sw-duration-fast) ease;
+}
+
+.standalone__link:hover {
+  background: var(--sw-accent-soft);
+}
+
+/* ==========================================================================
+   Desktop rail
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+  .app-shell.is-rail-collapsed .sidebar__brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-shell.is-rail-collapsed .sidebar__brand-text,
+  .app-shell.is-rail-collapsed .nav-item__label,
+  .app-shell.is-rail-collapsed .nav-group__label,
+  .app-shell.is-rail-collapsed .sidebar__note,
+  .app-shell.is-rail-collapsed .sidebar__empty {
+    display: none;
+  }
+
+  .app-shell.is-rail-collapsed .sidebar__nav {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .app-shell.is-rail-collapsed .nav-item {
+    justify-content: center;
+    padding: 10px 0;
+  }
+
+  .app-shell.is-rail-collapsed .nav-item.is-active::before {
+    display: none;
+  }
+
+  .app-shell.is-rail-collapsed .nav-group + .nav-group {
+    padding-top: var(--sw-space-3);
+    border-top: 1px solid var(--sw-sidebar-divider);
+  }
+}
+
+/* ==========================================================================
+   Tablet and mobile: off-canvas drawer
+   ========================================================================== */
+
+@media (max-width: 1023px) {
+  .app-shell,
+  .app-shell.is-rail-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar__brand {
+    display: flex;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--sw-z-drawer);
+    width: min(288px, 86vw);
+    height: 100vh;
+    transform: translateX(-100%);
+    transition: transform var(--sw-duration) var(--sw-ease);
+  }
+
+  .app-shell.is-sidebar-open .sidebar {
+    transform: translateX(0);
+    box-shadow: 0 18px 48px rgba(16, 24, 40, 0.32);
+  }
+
+  .app-shell.is-sidebar-open .app-shell__scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--sw-z-scrim);
+    width: 100%;
+    height: 100%;
+    background: var(--sw-surface-overlay);
+  }
+
+  .app-main {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 767px) {
+  .topbar {
+    gap: var(--sw-space-2);
+  }
+
+  .user-menu__identity {
+    display: none;
+  }
+
+  .user-menu__chevron {
+    display: none;
+  }
+
+  .app-content {
+    gap: var(--sw-space-3);
+    padding: var(--sw-space-4) var(--sw-space-3) var(--sw-space-8);
+  }
+}

@@ -1,0 +1,125 @@
+/* List toolbars and pagers.
+   One row of controls above a table and one below it. Both wrap rather than shrink: a filter that
+   becomes 40px wide is a filter nobody can read, so the row stacks on a narrow screen and the table
+   scrolls inside its own container instead. */
+
+.toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sw-space-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--sw-space-3);
+  border-bottom: 1px solid var(--sw-border);
+  margin-bottom: var(--sw-space-4);
+}
+
+.toolbar__filters {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.toolbar__field {
+  min-width: 168px;
+  flex: 0 1 auto;
+}
+
+.toolbar-search {
+  min-width: 240px;
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+
+.toolbar-search .field,
+.toolbar__field .field {
+  margin-bottom: 0;
+}
+
+.toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+  /* A toolbar that wraps puts the actions alone on the second line; `space-between` would then
+     park them against the left edge, under the search field, which reads as a rendering fault. */
+  margin-left: auto;
+}
+
+/* The pager: a count on the left, controls on the right. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sw-space-3);
+  flex-wrap: wrap;
+  padding-top: var(--sw-space-3);
+  margin-top: var(--sw-space-4);
+  border-top: 1px solid var(--sw-border);
+}
+
+.pager__info {
+  margin: 0;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pager__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+}
+
+.pager__size {
+  min-width: 132px;
+}
+
+.pager__size .field {
+  margin-bottom: 0;
+}
+
+.pager__page {
+  margin: 0;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Row actions: quiet by default, aligned right, never wrapping the table. */
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sw-space-1);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .toolbar,
+  .pager {
+    align-items: stretch;
+  }
+
+  .toolbar__filters,
+  .toolbar__actions,
+  .pager__controls {
+    width: 100%;
+  }
+
+  .toolbar-search,
+  .toolbar__field {
+    min-width: 0;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .pager__info {
+    order: 2;
+  }
+}

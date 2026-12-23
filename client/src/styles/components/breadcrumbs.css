@@ -1,0 +1,38 @@
+/* The trail above the page title. Separators are drawn, not read out. */
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--sw-text-muted);
+}
+
+.breadcrumbs__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.breadcrumbs__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.breadcrumbs__item + .breadcrumbs__item::before {
+  content: '/';
+  color: var(--sw-text-subtle);
+}
+
+.breadcrumbs__link:hover {
+  color: var(--sw-accent);
+  text-decoration: underline;
+}
+
+.breadcrumbs__item[aria-current='page'] {
+  color: var(--sw-text);
+  font-weight: var(--sw-weight-semibold);
+}

@@ -1,0 +1,67 @@
+/* Status pills. The label always carries the meaning; colour reinforces it. */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--sw-radius-pill);
+  font-size: 11px;
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.badge--sm {
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+
+.badge--md {
+  padding: 2px 9px;
+  font-size: 11px;
+}
+
+.badge--neutral {
+  background: var(--sw-neutral-soft);
+  color: var(--sw-neutral);
+  border-color: var(--sw-neutral-border);
+}
+
+.badge--accent {
+  background: var(--sw-accent-soft);
+  color: var(--sw-accent-strong);
+  border-color: #c7dbff;
+}
+
+.badge--success {
+  background: var(--sw-success-soft);
+  color: var(--sw-success);
+  border-color: var(--sw-success-border);
+}
+
+.badge--warning {
+  background: var(--sw-warning-soft);
+  color: var(--sw-warning);
+  border-color: var(--sw-warning-border);
+}
+
+.badge--danger {
+  background: var(--sw-danger-soft);
+  color: var(--sw-danger);
+  border-color: var(--sw-danger-border);
+}
+
+.badge--info {
+  background: var(--sw-info-soft);
+  color: var(--sw-info);
+  border-color: var(--sw-info-border);
+}
+
+.badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}

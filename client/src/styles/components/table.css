@@ -1,0 +1,150 @@
+/* Tables. Headers that sort are buttons; the empty state keeps the table's geometry. */
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius);
+  background: var(--sw-surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--sw-text-sm);
+}
+
+.table__caption {
+  padding: var(--sw-space-3) var(--sw-space-4);
+  text-align: left;
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.table__head {
+  background: var(--sw-surface-muted);
+}
+
+.table--sticky .table__head th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.table__th {
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--sw-text-muted);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.table__th > * {
+  display: inline-flex;
+}
+
+.table__th--left {
+  padding: var(--sw-space-2) var(--sw-space-4);
+  text-align: left;
+}
+
+.table__th--right {
+  padding: var(--sw-space-2) var(--sw-space-4);
+  text-align: right;
+}
+
+.table__th--right {
+  justify-content: flex-end;
+}
+
+.table__th--center {
+  text-align: center;
+}
+
+.table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.table__sort:hover {
+  color: var(--sw-text);
+}
+
+.table__sort.is-sorted {
+  color: var(--sw-text);
+}
+
+.table__sort-icon {
+  opacity: 0.45;
+}
+
+.table__sort.is-sorted .table__sort-icon {
+  opacity: 1;
+  color: var(--sw-accent);
+}
+
+.table__row {
+  transition: background-color var(--sw-duration-fast) ease;
+}
+
+.table__row--interactive {
+  cursor: pointer;
+}
+
+.table__row:hover {
+  background: var(--sw-surface-muted);
+}
+
+.table__td {
+  padding: var(--sw-space-3) var(--sw-space-4);
+  border-bottom: 1px solid var(--sw-border);
+  color: var(--sw-text);
+  vertical-align: middle;
+}
+
+.table__row:last-child .table__td {
+  border-bottom: none;
+}
+
+.table__td--right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.table__td--center {
+  text-align: center;
+}
+
+.table--dense .table__td {
+  padding: var(--sw-space-2) var(--sw-space-3);
+}
+
+.table__state-cell {
+  padding: var(--sw-space-5) var(--sw-space-4);
+}
+
+.table__state-cell .state-panel {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  .table__td,
+  .table__th--left,
+  .table__th--right {
+    padding: var(--sw-space-2) var(--sw-space-3);
+  }
+}

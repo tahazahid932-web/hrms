@@ -1,0 +1,63 @@
+/* The few helpers used by more than one module. Anything more specific belongs in a component
+   stylesheet, where it can be reviewed next to the markup it styles. */
+
+.u-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.u-muted {
+  color: var(--sw-text-muted);
+}
+
+.u-subtle {
+  color: var(--sw-text-subtle);
+}
+
+.u-nowrap {
+  white-space: nowrap;
+}
+
+.u-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.u-mono {
+  font-family: var(--sw-font-mono);
+  font-size: var(--sw-text-sm);
+}
+
+.u-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+}
+
+/* A link that lives inside a sentence, a table cell or a fact list: coloured, underlined only on
+   hover, with a focus ring that survives on any surface. */
+.u-link {
+  color: var(--sw-accent);
+  font-weight: var(--sw-weight-medium);
+  text-decoration: none;
+}
+
+.u-link:hover {
+  text-decoration: underline;
+}
+
+.u-link:focus-visible {
+  outline: none;
+  box-shadow: var(--sw-focus-ring);
+  border-radius: var(--sw-radius-sm);
+}
+
+.u-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+}
+
+.u-push {
+  margin-left: auto;
+}

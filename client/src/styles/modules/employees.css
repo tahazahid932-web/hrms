@@ -1,0 +1,54 @@
+/* Employees.
+   The module has no layout of its own: a page is the organisation card stack (`org-page`), and the
+   only shape it adds is the list of employment actions on a record — five operations, each with the
+   sentence that says why it is unavailable, and one button at the right. */
+
+.employee-actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--sw-border);
+}
+
+.employee-actions__item {
+  display: flex;
+  gap: var(--sw-space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sw-space-3) 0;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.employee-actions__item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.employee-actions__text {
+  min-width: 0;
+}
+
+.employee-actions__label {
+  margin: 0;
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.employee-actions__reason {
+  margin: var(--sw-space-1) 0 0;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  line-height: var(--sw-leading-normal);
+}
+
+/* The toggle that swaps a picker for a typed identifier, under the field it belongs to. */
+.form-modal__toggle {
+  margin: calc(var(--sw-space-2) * -1) 0 0;
+}
+
+@media (max-width: 639px) {
+  .employee-actions__item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

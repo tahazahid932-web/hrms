@@ -1,0 +1,89 @@
+/* The card surface. A hairline border, no shadow, one heading and one action area. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--sw-surface);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-lg);
+}
+
+.card--pad-none {
+  padding: 0;
+}
+
+.card--pad-sm {
+  padding: var(--sw-space-4);
+  gap: var(--sw-space-3);
+}
+
+.card--pad-md {
+  padding: var(--sw-space-5);
+  gap: var(--sw-space-4);
+}
+
+.card--pad-lg {
+  padding: var(--sw-space-7);
+  gap: var(--sw-space-5);
+}
+
+.card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sw-space-4);
+}
+
+.card__heading {
+  min-width: 0;
+}
+
+.card__title {
+  font-size: var(--sw-text-lg);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+  letter-spacing: var(--sw-tracking-tight);
+}
+
+.card__description {
+  margin-top: var(--sw-space-1);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  max-width: var(--sw-prose-max);
+}
+
+.card__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  flex: none;
+}
+
+.card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  min-width: 0;
+}
+
+.card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sw-space-3);
+  padding-top: var(--sw-space-3);
+  border-top: 1px solid var(--sw-border);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+.card__footer-link {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-accent-strong);
+}
+
+.card__footer-link:hover {
+  text-decoration: underline;
+}

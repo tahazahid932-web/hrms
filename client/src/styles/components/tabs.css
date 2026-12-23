@@ -1,0 +1,74 @@
+/* Tabs switch views inside one page. Activation follows focus. */
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+}
+
+.tabs__list {
+  display: flex;
+  gap: var(--sw-space-1);
+  border-bottom: 1px solid var(--sw-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+.tabs__tab {
+  position: relative;
+  padding: var(--sw-space-2) var(--sw-space-3) 10px;
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-text-muted);
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tabs__tab:hover {
+  color: var(--sw-text);
+}
+
+.tabs__tab.is-selected {
+  color: var(--sw-accent-strong);
+  border-bottom-color: var(--sw-accent);
+  font-weight: var(--sw-weight-semibold);
+}
+
+.tabs__tab:focus-visible {
+  outline: 2px solid var(--sw-border-focus);
+  outline-offset: -2px;
+  border-radius: var(--sw-radius-sm) var(--sw-radius-sm) 0 0;
+}
+
+.tabs__panel:focus-visible {
+  outline: 2px solid var(--sw-border-focus);
+  outline-offset: 4px;
+  border-radius: var(--sw-radius-sm);
+}
+
+.tabs--vertical {
+  flex-direction: row;
+}
+
+.tabs--vertical .tabs__list {
+  flex-direction: column;
+  border-bottom: none;
+  border-right: 1px solid var(--sw-border);
+}
+
+.tabs--vertical .tabs__tab {
+  text-align: left;
+  border-bottom: none;
+  border-right: 2px solid transparent;
+  margin-bottom: 0;
+  margin-right: -1px;
+}
+
+.tabs--vertical .tabs__tab.is-selected {
+  border-right-color: var(--sw-accent);
+}

@@ -1,0 +1,388 @@
+/* Schedule configuration.
+   The page shell, the cards, the fact list and the table come from the organisation module: a page
+   here is the same stack of cards. What this module adds is only the shapes the week needs — seven
+   cells that can be compared at a glance, the pattern editor's seven rows, a day view, and the
+   holiday year list. Nothing here restyles a control that already exists. */
+
+/* ---------------------------------------------------------------- overview */
+
+.sch-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: var(--sw-space-4);
+  align-items: start;
+}
+
+.sch-note {
+  margin: 0 0 var(--sw-space-3);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  line-height: var(--sw-leading-normal);
+}
+
+.sch-overview__patterns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sch-overview__pattern {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  padding-bottom: var(--sw-space-3);
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.sch-overview__pattern:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.sch-overview__pattern-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+}
+
+.sch-overview__pattern-name {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+}
+
+/* ---------------------------------------------------------------- the week */
+
+/* Seven cells, equal width, wrapping only on a narrow screen. The seven names are short enough that
+   a fixed grid fits a table cell; a flex row would let one long shift code squeeze the others. */
+.sch-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sch-week__day {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: var(--sw-space-1) 2px;
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface-muted);
+  text-align: center;
+}
+
+.sch-week__day.is-working {
+  border-color: var(--sw-accent);
+  background: var(--sw-accent-soft);
+}
+
+/* A working day whose shift is missing or inactive is not scheduled. It is drawn as attention and
+   not as work, because that is what attendance will do with it. */
+.sch-week__day.is-unresolved {
+  border-color: var(--sw-warning-border);
+  background: var(--sw-warning-soft);
+}
+
+.sch-week__name {
+  font-size: 10.5px;
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--sw-text-subtle);
+}
+
+.sch-week__day.is-working .sch-week__name {
+  color: var(--sw-accent-strong);
+}
+
+.sch-week__shift {
+  overflow: hidden;
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sch-week__day.is-unresolved .sch-week__shift {
+  color: var(--sw-warning);
+}
+
+/* ---------------------------------------------------------------- pattern editor */
+
+.sch-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  margin: 0;
+  padding: var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius);
+  background: var(--sw-surface-muted);
+}
+
+.sch-editor__legend {
+  padding: 0 var(--sw-space-2);
+  font-size: var(--sw-text-xs);
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sw-text-subtle);
+}
+
+/* The weekday checkbox keeps a fixed width so the four shift pickers below it line up; the window is
+   the last column and is allowed to shrink. */
+.sch-editor__row {
+  display: grid;
+  grid-template-columns: 150px minmax(220px, 1fr) 130px;
+  gap: var(--sw-space-3);
+  align-items: center;
+}
+
+.sch-editor__window {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .sch-editor__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sw-space-2);
+  }
+}
+
+/* The sentence under the two times of a shift, and under the pattern editor. It states what was
+   derived — ends the next day, expected minutes — rather than asking for it. */
+.sch-derived {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  margin: 0;
+  padding: var(--sw-space-2) var(--sw-space-3);
+  border: 1px dashed var(--sw-border-strong);
+  border-radius: var(--sw-radius);
+  background: var(--sw-surface-muted);
+}
+
+.sch-derived__window {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-derived__note {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+/* ---------------------------------------------------------------- day view */
+
+.sch-dayview__controls {
+  display: flex;
+  gap: var(--sw-space-3);
+  align-items: end;
+  margin-bottom: var(--sw-space-3);
+  max-width: 260px;
+}
+
+.sch-dayview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  margin: 0 0 var(--sw-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* Two lines, because this list lives in a narrow card: the pattern and the shift it names, then the
+   window and what it comes to. A four-column row would squeeze the shift code to one letter. */
+.sch-dayview__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sw-space-2) 0;
+  border-bottom: 1px solid var(--sw-border);
+  font-size: var(--sw-text-sm);
+}
+
+.sch-dayview__row:last-child {
+  border-bottom: none;
+}
+
+.sch-dayview__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sch-dayview__shift {
+  overflow: hidden;
+  color: var(--sw-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sch-dayview__meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sw-space-2);
+  color: var(--sw-text-muted);
+}
+
+.sch-dayview__expected {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- holidays */
+
+.sch-holidays {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sch-holidays__item {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) auto;
+  gap: var(--sw-space-3);
+  align-items: center;
+  padding: var(--sw-space-2) 0;
+  border-bottom: 1px solid var(--sw-border);
+  font-size: var(--sw-text-sm);
+}
+
+.sch-holidays__item:last-child {
+  border-bottom: none;
+}
+
+.sch-holidays__date {
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-holidays__name {
+  color: var(--sw-text);
+}
+
+.sch-years {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+}
+
+.sch-year__title {
+  margin: 0 0 var(--sw-space-2);
+  font-size: var(--sw-text-lg);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-year__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sch-year__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  flex-wrap: wrap;
+  padding: var(--sw-space-1) 0;
+  font-size: var(--sw-text-sm);
+}
+
+.sch-year__date {
+  min-width: 150px;
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-year__name {
+  color: var(--sw-text);
+}
+
+/* ---------------------------------------------------------------- assignments */
+
+.sch-picker {
+  display: flex;
+  gap: var(--sw-space-3);
+  align-items: end;
+  max-width: 520px;
+}
+
+.sch-picker > *:first-child {
+  flex: 1;
+}
+
+.sch-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  margin: 0;
+}
+
+.sch-profile__row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: var(--sw-space-4);
+  align-items: baseline;
+}
+
+.sch-profile__row dt {
+  font-size: var(--sw-text-xs);
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sw-text-subtle);
+}
+
+.sch-profile__row dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+}
+
+@media (max-width: 640px) {
+  .sch-profile__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sw-space-1);
+  }
+}
+
+/* ---------------------------------------------------------------- confirmation */
+
+/* The consequence of switching a record off. It differs per record type and it is the reason the
+   dialog exists, so it is set apart from the dialog's own sentence. */
+.sch-confirm__consequence {
+  margin: var(--sw-space-3) 0 0;
+  padding: var(--sw-space-3);
+  border-left: 3px solid var(--sw-warning-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-warning-soft);
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+  line-height: var(--sw-leading-normal);
+}

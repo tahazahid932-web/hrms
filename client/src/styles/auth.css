@@ -1,0 +1,171 @@
+/*
+ * Authentication screens.
+ *
+ * The sign-in and password-change forms are the only screens outside the application shell: there
+ * is no sidebar to navigate and nothing else to do until the account is usable, so each is a single
+ * centred card. Only the theme tokens are used, so the screens follow the rest of the product.
+ */
+
+.auth-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 32px 20px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(47, 111, 237, 0.12), transparent 45%),
+    var(--sw-bg);
+}
+
+.auth-page__status {
+  margin: 0;
+  color: var(--sw-text-muted);
+  font-size: 14px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-lg);
+  background: var(--sw-surface);
+  box-shadow: var(--sw-shadow-md);
+}
+
+.auth-card__eyebrow {
+  margin: 0 0 6px;
+  color: var(--sw-accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auth-card__title {
+  margin: 0 0 8px;
+  color: var(--sw-text);
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.auth-card__text {
+  margin: 0 0 20px;
+  color: var(--sw-text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-card__footnote {
+  margin: 20px 0 0;
+  color: var(--sw-text-subtle);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auth-field__label {
+  color: var(--sw-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-field__input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--sw-border-strong);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface);
+  color: var(--sw-text);
+  font-size: 14px;
+}
+
+.auth-field__input:focus-visible {
+  border-color: var(--sw-accent);
+}
+
+.auth-field__input[aria-invalid='true'] {
+  border-color: var(--sw-danger);
+}
+
+.auth-field__input:disabled {
+  background: var(--sw-surface-muted);
+  color: var(--sw-text-subtle);
+}
+
+.auth-field__error {
+  margin: 0;
+  color: var(--sw-danger);
+  font-size: 13px;
+}
+
+.auth-hint {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--sw-text-subtle);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.auth-submit {
+  margin-top: 4px;
+  padding: 11px 16px;
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-accent);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.auth-submit:hover:not(:disabled) {
+  background: var(--sw-accent-strong);
+}
+
+.auth-submit:disabled {
+  background: var(--sw-border-strong);
+  cursor: progress;
+}
+
+.auth-link {
+  color: var(--sw-accent);
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+.auth-alert {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--sw-radius-sm);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth-alert--error {
+  border-color: rgba(180, 35, 24, 0.35);
+  background: rgba(180, 35, 24, 0.08);
+  color: var(--sw-danger);
+}
+
+.auth-alert--warning {
+  border-color: rgba(181, 71, 8, 0.35);
+  background: rgba(181, 71, 8, 0.08);
+  color: var(--sw-warning);
+}
+
+.auth-alert--success {
+  border-color: rgba(6, 118, 71, 0.35);
+  background: rgba(6, 118, 71, 0.08);
+  color: var(--sw-success);
+}

@@ -1,0 +1,152 @@
+/* Organisation structure.
+   A page is a stack of cards, and the cards carry the whole layout: no grid of tiles, no nested
+   panels. The only module-specific shapes are the fact list on a record, the area links on the
+   profile, the cells that add a second line under a name, and the two-column form grid. */
+
+.org-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+}
+
+.org-page__note {
+  margin-top: var(--sw-space-4);
+}
+
+.org-page__hint {
+  margin: var(--sw-space-2) 0 0;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  line-height: var(--sw-leading-normal);
+}
+
+/* A destructive action kept away from the ordinary ones, with the sentence that explains it. */
+.org-page__danger {
+  margin-top: var(--sw-space-5);
+  padding-top: var(--sw-space-4);
+  border-top: 1px solid var(--sw-border);
+}
+
+/* ---------------------------------------------------------------- fact list */
+
+.fact-grid {
+  display: grid;
+  gap: var(--sw-space-3) var(--sw-space-6);
+  margin: 0;
+}
+
+.fact-grid--2 {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.fact-grid--1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fact-grid__row {
+  min-width: 0;
+}
+
+.fact-grid__label {
+  margin: 0 0 var(--sw-space-1);
+  font-size: var(--sw-text-xs);
+  font-weight: var(--sw-weight-semibold);
+  letter-spacing: var(--sw-tracking-wide);
+  text-transform: uppercase;
+  color: var(--sw-text-subtle);
+}
+
+.fact-grid__value {
+  margin: 0;
+  font-size: var(--sw-text-base);
+  color: var(--sw-text);
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------- area links */
+
+.org-areas {
+  display: grid;
+  gap: var(--sw-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-areas__item {
+  min-width: 0;
+}
+
+.org-areas__link {
+  display: inline-block;
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-accent);
+  text-decoration: none;
+}
+
+.org-areas__link:hover {
+  text-decoration: underline;
+}
+
+.org-areas__link:focus-visible {
+  outline: none;
+  box-shadow: var(--sw-focus-ring);
+  border-radius: var(--sw-radius-sm);
+}
+
+.org-areas__text {
+  margin: var(--sw-space-1) 0 0;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  line-height: var(--sw-leading-normal);
+}
+
+/* ------------------------------------------------------------- table cells */
+
+.org-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.org-cell__meta {
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text-subtle);
+}
+
+/* ---------------------------------------------------------------- form grid */
+
+.form-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+}
+
+.form-modal__row {
+  display: grid;
+  gap: var(--sw-space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-modal__row--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.form-modal__notice {
+  margin-bottom: var(--sw-space-4);
+}
+
+.dialog-sentence {
+  margin: 0 0 var(--sw-space-3);
+  color: var(--sw-text);
+  line-height: var(--sw-leading-relaxed);
+}
+
+@media (max-width: 639px) {
+  .form-modal__row,
+  .form-modal__row--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

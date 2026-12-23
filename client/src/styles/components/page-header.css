@@ -1,0 +1,58 @@
+/* The top of a page: title, one primary action, the facts that frame them. */
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sw-space-4);
+  padding-bottom: var(--sw-space-4);
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.page-header__text {
+  min-width: 0;
+  max-width: var(--sw-prose-max);
+}
+
+.page-header__text .badge {
+  margin-bottom: var(--sw-space-2);
+}
+
+.page-header__title {
+  font-size: clamp(20px, 2vw, 25px);
+  letter-spacing: var(--sw-tracking-tight);
+  color: var(--sw-text);
+}
+
+.page-header__description {
+  margin-top: var(--sw-space-2);
+  font-size: 13.5px;
+  color: var(--sw-text-muted);
+}
+
+.page-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sw-space-2);
+  margin-top: var(--sw-space-2);
+  font-size: 12.5px;
+  color: var(--sw-text-subtle);
+}
+
+.page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+}
+
+@media (max-width: 767px) {
+  .page-header {
+    align-items: flex-start;
+  }
+
+  .page-header__actions {
+    width: 100%;
+  }
+}

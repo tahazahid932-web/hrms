@@ -1,0 +1,149 @@
+name: CI
+
+# Three jobs, because the two server modes prove different things.
+#
+#   server-database    — the whole server suite against a disposable PostgreSQL 17 service, with the
+#                        migration history applied by `prisma migrate deploy` and the schema drift
+#                        guard run against the result. This is the job that makes the 90 database
+#                        tests a gate instead of a skip.
+#   server-no-database — the same suite with no database at all, which must still pass with the
+#                        database tests skipped. It pins the "degrades honestly" path (the two
+#                        inverse tests that assert a 503 without a database run here, not there).
+#   client             — lint, tests, build.
+#
+# `npm run test:db` is not plain `npm test`: it reads the TAP stream and fails when any test skipped
+# for a reason other than "a database is present", so a run that silently lost its database cannot
+# be promoted. See scripts/lib/dbSuiteGate.js.
+#
+# The PostgreSQL service is used with `POSTGRES_HOST_AUTH_METHOD: trust`, so no password exists to
+# embed in this file. The service listens on the runner's loopback interface for the duration of the
+# job only, is reachable by nothing else, holds a database named to end in `_test` (the integration
+# gate refuses anything else) and disappears with the runner. Nothing outside the service container
+# is created, cleaned up or touched.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-database:
+    name: Server — migrations, drift, database suite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: sw_ci
+          POSTGRES_DB: systems_workforce_ci_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sw_ci -d systems_workforce_ci_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://sw_ci@127.0.0.1:5432/systems_workforce_ci_test?schema=public
+      TEST_DATABASE_URL: postgresql://sw_ci@127.0.0.1:5432/systems_workforce_ci_test?schema=public
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      - name: Generate the Prisma client
+        run: npx prisma generate
+
+      - name: Validate the Prisma schema
+        run: npx prisma validate
+
+      - name: Syntax and Prisma field checks
+        run: npm run check
+
+      - name: Apply the full migration history to the CI database
+        run: npx prisma migrate deploy
+
+      - name: Confirm the migration history is applied and current
+        run: npx prisma migrate status
+
+      - name: Schema drift guard
+        run: npm run check:drift
+
+      - name: Run the database-backed server suite
+        run: |
+          set -o pipefail
+          npm run test:db 2>&1 | tee database-tests.tap
+
+      - name: Keep the test stream for a failed run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-database-tests
+          path: server/database-tests.tap
+          if-no-files-found: warn
+          retention-days: 7
+
+  server-no-database:
+    name: Server — no database configured
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+
+    env:
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma validate
+      - run: npm run check
+      - run: npm test
+
+  client:
+    name: Client — lint, tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

@@ -1,0 +1,18 @@
+/* Metrics that more than one component has to agree on: control heights, radii and the shell's
+   fixed dimensions. */
+:root {
+  --sw-radius-sm: 6px;
+  --sw-radius: 10px;
+  --sw-radius-lg: 14px;
+  --sw-radius-pill: 999px;
+
+  --sw-control-sm: 30px;
+  --sw-control-md: 36px;
+  --sw-control-lg: 42px;
+
+  --sw-sidebar-width: 272px;
+  --sw-sidebar-collapsed-width: 76px;
+  --sw-topbar-height: 64px;
+  --sw-content-max: 1440px;
+  --sw-prose-max: 72ch;
+}

@@ -1,0 +1,7 @@
+/* State transitions are short enough to feel instant. reset.css already collapses them for
+   visitors who ask for reduced motion. */
+:root {
+  --sw-duration-fast: 120ms;
+  --sw-duration: 160ms;
+  --sw-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

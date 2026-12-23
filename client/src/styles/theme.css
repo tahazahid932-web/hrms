@@ -1,0 +1,37 @@
+/* The token layer.
+   Declarations live in `tokens/*` so a future dark theme is one attribute on <html> overriding the
+   same names, not a component rewrite. Nothing below this file may declare a literal colour. */
+@import './tokens/colors.css';
+@import './tokens/space.css';
+@import './tokens/type.css';
+@import './tokens/metrics.css';
+@import './tokens/elevation.css';
+@import './tokens/motion.css';
+@import './tokens/layers.css';
+
+body {
+  font-family: var(--sw-font-sans);
+  font-size: var(--sw-text-base);
+  line-height: var(--sw-leading-normal);
+  color: var(--sw-text);
+  background: var(--sw-bg);
+}
+
+code,
+kbd,
+samp {
+  font-family: var(--sw-font-mono);
+  font-size: 0.9em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

@@ -1,0 +1,10 @@
+/* Stacking order, declared once. Nothing else in the stylesheet may invent a z-index. */
+:root {
+  --sw-z-base: 0;
+  --sw-z-sticky: 20;
+  --sw-z-nav: 40;
+  --sw-z-scrim: 55;
+  --sw-z-drawer: 60;
+  --sw-z-dialog: 70;
+  --sw-z-toast: 80;
+}

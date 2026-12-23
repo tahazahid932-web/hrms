@@ -1,0 +1,195 @@
+/* Form controls. One control geometry, one invalid style, one place for the message. */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-text);
+}
+
+.field__required {
+  margin-left: 2px;
+  color: var(--sw-danger);
+}
+
+.field__control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field__icon {
+  position: absolute;
+  left: 10px;
+  color: var(--sw-text-subtle);
+  pointer-events: none;
+}
+
+.control {
+  width: 100%;
+  border: 1px solid var(--sw-border-strong);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface);
+  color: var(--sw-text);
+  transition: border-color var(--sw-duration-fast) ease, box-shadow var(--sw-duration-fast) ease;
+}
+
+.control--sm {
+  height: var(--sw-control-sm);
+  padding: 0 var(--sw-space-2);
+  font-size: var(--sw-text-sm);
+}
+
+.control--md {
+  height: var(--sw-control-md);
+  padding: 0 10px;
+  font-size: var(--sw-text-sm);
+}
+
+.control--lg {
+  height: var(--sw-control-lg);
+  padding: 0 var(--sw-space-3);
+  font-size: var(--sw-text-base);
+}
+
+.control--with-icon {
+  padding-left: 32px;
+}
+
+.control:hover:not(:disabled):not([readonly]) {
+  border-color: var(--sw-text-subtle);
+}
+
+.control:focus-visible {
+  outline: none;
+  border-color: var(--sw-border-focus);
+  box-shadow: var(--sw-focus-ring);
+}
+
+.control[readonly] {
+  background: var(--sw-surface-muted);
+  color: var(--sw-text-muted);
+}
+
+.control:disabled {
+  background: var(--sw-surface-sunken);
+  color: var(--sw-text-subtle);
+  cursor: not-allowed;
+}
+
+.control.is-invalid {
+  border-color: var(--sw-danger);
+}
+
+.control.is-invalid:focus-visible {
+  box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.22);
+}
+
+.control--select {
+  appearance: none;
+  padding-right: var(--sw-space-7);
+  background-image: linear-gradient(45deg, transparent 50%, var(--sw-text-muted) 50%),
+    linear-gradient(135deg, var(--sw-text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.control--textarea {
+  height: auto;
+  min-height: 88px;
+  padding: var(--sw-space-2) 10px;
+  line-height: var(--sw-leading-normal);
+  resize: vertical;
+}
+
+.field__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sw-space-3);
+}
+
+.field__hint {
+  font-size: 12px;
+  color: var(--sw-text-muted);
+}
+
+.field__counter {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--sw-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.field__counter.is-over {
+  color: var(--sw-danger);
+}
+
+.field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-danger);
+}
+
+.field__error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.field.is-disabled .field__label {
+  color: var(--sw-text-subtle);
+}
+
+/* ------------------------------------------------------------------- checkbox */
+
+.checkbox-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.checkbox-field__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sw-space-2);
+}
+
+.checkbox-field__input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1px solid var(--sw-border-strong);
+  border-radius: 4px;
+  accent-color: var(--sw-accent);
+}
+
+.checkbox-field__input:focus-visible {
+  outline: none;
+  box-shadow: var(--sw-focus-ring);
+  border-radius: 4px;
+}
+
+.checkbox-field__input.is-invalid {
+  border-color: var(--sw-danger);
+}
+
+.checkbox-field__label {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+  cursor: pointer;
+}
+
+.checkbox-field__hint {
+  padding-left: 24px;
+}

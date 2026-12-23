@@ -1,0 +1,58 @@
+/* Element defaults that belong to the product rather than to the browser reset. */
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--sw-topbar-height) + var(--sw-space-4));
+}
+
+body {
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--sw-accent-soft);
+  color: var(--sw-accent-strong);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sw-border-focus);
+  outline-offset: 2px;
+}
+
+/* Form controls inherit the type scale but never the browser's control font. */
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* A scrollbar that does not shout, on the surfaces that scroll most. */
+.sidebar__nav,
+.table-scroll,
+.dialog__body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sw-border-strong) transparent;
+}
+
+.sidebar__nav::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sidebar__nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--sw-radius-pill);
+}
+
+.table-scroll::-webkit-scrollbar,
+.dialog__body::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+.table-scroll::-webkit-scrollbar-thumb,
+.dialog__body::-webkit-scrollbar-thumb {
+  background: var(--sw-border-strong);
+  border-radius: var(--sw-radius-pill);
+}

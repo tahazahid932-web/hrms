@@ -1,0 +1,35 @@
+/* One stylesheet entry, imports only. Order is the cascade: tokens, then element defaults, then
+   layout, then components, then module and page styles, then the existing feature stylesheets. */
+@import './styles/reset.css';
+@import './styles/theme.css';
+@import './styles/base.css';
+@import './styles/utilities.css';
+
+@import './styles/layout.css';
+
+@import './styles/components/button.css';
+@import './styles/components/form.css';
+@import './styles/components/badge.css';
+@import './styles/components/card.css';
+@import './styles/components/avatar.css';
+@import './styles/components/breadcrumbs.css';
+@import './styles/components/page-header.css';
+@import './styles/components/table.css';
+@import './styles/components/toolbar.css';
+@import './styles/components/dropdown.css';
+@import './styles/components/tooltip.css';
+@import './styles/components/tabs.css';
+@import './styles/components/dialog.css';
+@import './styles/components/toast.css';
+@import './styles/components/feedback.css';
+
+@import './styles/modules/dashboard.css';
+@import './styles/modules/gallery.css';
+@import './styles/modules/organisation.css';
+@import './styles/modules/employees.css';
+@import './styles/modules/attendance.css';
+@import './styles/modules/schedule.css';
+@import './styles/pages/landing.css';
+
+@import './styles/auth.css';
+@import './styles/ess.css';

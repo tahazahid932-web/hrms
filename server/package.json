@@ -1,0 +1,42 @@
+{
+  "name": "systems-workforce-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Backend API for Systems Workforce",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js",
+    "check": "node scripts/check-syntax.js && node scripts/check-prisma-fields.js",
+    "test": "node --test",
+    "test:db": "node scripts/verify-db-suite.js",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio",
+    "provision:rbac": "node scripts/provision-rbac.js",
+    "provision:admin": "node scripts/provision-admin.js",
+    "provision:employee": "node scripts/provision-employee-account.js",
+    "check:prisma-fields": "node scripts/check-prisma-fields.js",
+    "check:drift": "node scripts/check-schema-drift.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14",
+    "prisma": "^7.10.1"
+  }
+}

@@ -1,0 +1,244 @@
+/* Dashboard panels. A grid of cards, each of which states where its content came from. */
+
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-4);
+}
+
+.dashboard__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sw-space-4);
+  align-items: start;
+}
+
+.dashboard__panel--wide {
+  grid-column: 1 / -1;
+}
+
+.dashboard-panel__source {
+  margin-top: var(--sw-space-2);
+  padding-top: var(--sw-space-2);
+  border-top: 1px dashed var(--sw-border);
+  font-size: 11px;
+  color: var(--sw-text-subtle);
+}
+
+.dashboard__workspace-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  font-size: var(--sw-text-base);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+/* ------------------------------------------------------------------ fact list */
+
+.fact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.fact-list__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) 1fr;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-2) 0;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.fact-list__row:last-child {
+  border-bottom: none;
+}
+
+.fact-list__label {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+.fact-list__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sw-space-2);
+  margin: 0;
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-text);
+  overflow-wrap: anywhere;
+}
+
+.fact-list__source {
+  font-size: 10.5px;
+  font-weight: var(--sw-weight-regular);
+  color: var(--sw-text-subtle);
+}
+
+.fact-list__empty {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+}
+
+/* ---------------------------------------------------------------- quick access */
+
+.quick-access {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sw-space-2);
+}
+
+.quick-access__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-3);
+  height: 100%;
+  padding: var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface);
+  transition: border-color var(--sw-duration-fast) ease, background-color var(--sw-duration-fast) ease;
+}
+
+.quick-access__item:hover {
+  border-color: var(--sw-accent);
+  background: var(--sw-accent-soft);
+}
+
+.quick-access__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick-access__label {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.quick-access__description {
+  font-size: 11.5px;
+  color: var(--sw-text-muted);
+}
+
+.quick-access__chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--sw-text-subtle);
+}
+
+/* ------------------------------------------------------------------- planned */
+
+.planned {
+  display: flex;
+  flex-direction: column;
+}
+
+.planned__item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sw-space-4);
+  padding: var(--sw-space-3) 0;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.planned__item:last-child {
+  border-bottom: none;
+}
+
+.planned__text {
+  min-width: 0;
+}
+
+.planned__label {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.planned__description {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sw-text-muted);
+}
+
+.planned__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sw-space-2);
+  flex: none;
+}
+
+.planned__permission {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sw-surface-sunken);
+  color: var(--sw-text-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 1023px) {
+  .dashboard__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .quick-access {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planned__item {
+    flex-direction: column;
+    gap: var(--sw-space-2);
+  }
+
+  .planned__meta {
+    justify-content: flex-start;
+  }
+}
+
+/* ------------------------------------------------------- summary omissions */
+
+/*
+ * A section the server refused. It sits below the totals and is deliberately quiet: the reader
+ * needs to know why a panel is absent, not to be interrupted by it.
+ */
+.summary-omissions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  margin-top: var(--sw-space-3);
+  padding-top: var(--sw-space-3);
+  border-top: 1px dashed var(--sw-border);
+}
+
+.summary-omissions__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.summary-omissions__label {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-medium);
+  color: var(--sw-text-muted);
+}
+
+.summary-omissions__reason {
+  font-size: 12px;
+  color: var(--sw-text-subtle);
+}
+
+.dashboard-panel__read-at {
+  margin-top: var(--sw-space-3);
+  font-size: 11px;
+  color: var(--sw-text-subtle);
+}

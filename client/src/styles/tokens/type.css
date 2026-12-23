@@ -1,0 +1,26 @@
+/* Type scale and weights. Dense and quiet: 14 px body, 13 px for tables and secondary text. */
+:root {
+  --sw-font-sans: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sw-font-mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+
+  --sw-text-xs: 12px;
+  --sw-text-sm: 13px;
+  --sw-text-base: 14px;
+  --sw-text-lg: 16px;
+  --sw-text-xl: 20px;
+  --sw-text-2xl: 24px;
+  --sw-text-3xl: 30px;
+
+  --sw-weight-regular: 400;
+  --sw-weight-medium: 500;
+  --sw-weight-semibold: 600;
+  --sw-weight-bold: 700;
+
+  --sw-leading-tight: 1.25;
+  --sw-leading-normal: 1.5;
+  --sw-leading-relaxed: 1.6;
+
+  --sw-tracking-tight: -0.01em;
+  --sw-tracking-wide: 0.07em;
+  --sw-tracking-wider: 0.1em;
+}

@@ -1,0 +1,99 @@
+/* Popup menus: the account menu, the notification list and any row action menu. */
+
+.dropdown {
+  position: relative;
+  display: inline-flex;
+}
+
+.dropdown__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: var(--sw-z-nav);
+  min-width: 220px;
+  max-width: 340px;
+  padding: var(--sw-space-1);
+  background: var(--sw-surface-raised);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius);
+  box-shadow: var(--sw-shadow-md);
+}
+
+.dropdown__menu--end {
+  right: 0;
+}
+
+.dropdown__menu--start {
+  left: 0;
+}
+
+.dropdown__header {
+  padding: var(--sw-space-2) var(--sw-space-3) var(--sw-space-3);
+  border-bottom: 1px solid var(--sw-border);
+  margin-bottom: var(--sw-space-1);
+}
+
+.dropdown__header-name {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.dropdown__header-meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--sw-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.dropdown__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  width: 100%;
+  padding: var(--sw-space-2) 10px;
+  border-radius: var(--sw-radius-sm);
+  text-align: left;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+}
+
+.dropdown__item:hover:not(:disabled),
+.dropdown__item:focus-visible {
+  background: var(--sw-surface-sunken);
+  outline: none;
+}
+
+.dropdown__item:disabled,
+.dropdown__item[aria-disabled='true'] {
+  color: var(--sw-text-subtle);
+  cursor: not-allowed;
+}
+
+.dropdown__item--danger {
+  color: var(--sw-danger);
+}
+
+.dropdown__item-icon {
+  flex: none;
+  color: var(--sw-text-subtle);
+}
+
+.dropdown__divider {
+  height: 1px;
+  margin: var(--sw-section, 4px) 0;
+  background: var(--sw-border);
+}
+
+.dropdown__note {
+  padding: var(--sw-space-2) 10px var(--sw-space-1);
+  border-top: 1px solid var(--sw-border);
+  margin-top: var(--sw-space-1);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--sw-text-subtle);
+}
+
+.dropdown__note-link {
+  color: var(--sw-accent-strong);
+  font-weight: var(--sw-weight-medium);
+}

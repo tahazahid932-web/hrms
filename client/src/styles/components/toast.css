@@ -1,0 +1,109 @@
+/* Toasts: one live region, bottom right, newest last. */
+
+.toast-region {
+  position: fixed;
+  right: var(--sw-space-5);
+  bottom: var(--sw-space-5);
+  z-index: var(--sw-z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-3) var(--sw-space-3) var(--sw-space-3) var(--sw-space-4);
+  background: var(--sw-surface-raised);
+  border: 1px solid var(--sw-border);
+  border-left: 3px solid var(--sw-neutral);
+  border-radius: var(--sw-radius);
+  box-shadow: var(--sw-shadow-md);
+  pointer-events: auto;
+}
+
+.toast--success {
+  border-left-color: var(--sw-success);
+}
+
+.toast--info {
+  border-left-color: var(--sw-info);
+}
+
+.toast--warning {
+  border-left-color: var(--sw-warning);
+}
+
+.toast--danger {
+  border-left-color: var(--sw-danger);
+}
+
+.toast__icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--sw-text-muted);
+}
+
+.toast--success .toast__icon {
+  color: var(--sw-success);
+}
+
+.toast--warning .toast__icon {
+  color: var(--sw-warning);
+}
+
+.toast--danger .toast__icon {
+  color: var(--sw-danger);
+}
+
+.toast--info .toast__icon {
+  color: var(--sw-info);
+}
+
+.toast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast__title {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.toast__message {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.toast__title + .toast__message {
+  margin-top: 2px;
+}
+
+.toast__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--sw-radius-sm);
+  color: var(--sw-text-subtle);
+}
+
+.toast__close:hover {
+  background: var(--sw-surface-sunken);
+  color: var(--sw-text);
+}
+
+@media (max-width: 767px) {
+  .toast-region {
+    right: var(--sw-space-3);
+    bottom: var(--sw-space-3);
+    left: var(--sw-space-3);
+    width: auto;
+  }
+}

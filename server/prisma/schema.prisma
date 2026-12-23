@@ -1,0 +1,2386 @@
+// Systems Workforce — Prisma schema.
+//
+// Milestone 3 slice: shared core, organisation and HRMS.
+//   core_  Organization, Branch, Location, Vendor, Attachment, AttachmentLink,
+//          Notification, NotificationPreference, AuditLog, ApprovalWorkflow,
+//          ApprovalWorkflowStep, ApprovalRequest, ApprovalAction, ApprovalDelegation
+//   org_   Department, Designation, Position, EmploymentType, EmploymentStatus, Holiday
+//   hr_    Employee, EmployeeAddress, EmployeeEmergencyContact, EmployeePayrollProfile,
+//          DocumentType, EmployeeDocument, EmploymentHistory, Contract, ProbationRecord,
+//          OnboardingCase, OnboardingTask, OffboardingCase, OffboardingTask,
+//          ExitInterview, ExitClearanceItem, EmployeeTransfer
+//   auth_  User, Role, Permission, RolePermission, UserRoleAssignment, AuthSession,
+//          AuthLoginHistory
+//
+// The auth_ models above are the identity, RBAC and session-state tables. AuthSession and
+// AuthLoginHistory are schema only: no authentication service, endpoint, cookie handling or
+// middleware exists yet. PasswordResetToken and UserAccessRestriction remain deferred
+// (decision D-19, IMPLEMENTATION_STATUS §5).
+//
+// Conventions (docs/database/DATABASE_ARCHITECTURE.md §5):
+//   - models PascalCase, tables snake_case with a domain prefix (@@map)
+//   - ids are UUIDv7, every table carries created_at and updated_at
+//   - *At are timestamptz(6), *Date are business dates
+//   - money is Decimal, never Float
+//
+// Referential action policy:
+//   - Cascade  for rows wholly owned by their parent (steps, actions, tasks, links,
+//              addresses, preferences)
+//   - Restrict for reference data and historical records, so a parent with history
+//     cannot be deleted silently
+//   - SetNull  for optional links (manager, department head, approver, verifier, file)
+//
+// Uniqueness on soft-deletable tables follows the identifier's role (decision D-18):
+//   - permanent identifiers stay globally unique after soft deletion
+//     (employee_number, core_location.code, org_department.code, storage_key, registration_number)
+//   - reusable identifiers are unique among live rows only, through a partial unique index on
+//     `deleted_at IS NULL` (hr_employee.work_email, hr_employee.user_id, auth_user.email,
+//     auth_user.username)
+// Prisma cannot express a partial index without the partialIndexes preview feature, which this
+// project does not enable, so those indexes are created in the initial migration as raw SQL.
+
+// Deferred foreign keys (documented in docs/database/IMPLEMENTATION_STATUS.md):
+//   - AuditLog.aiExecutionId references ai_workflow_execution (AI slice)
+//   - EmployeePayrollProfile.taxRegimeId references pay_tax_regime (payroll slice)
+// Both columns exist now and become real relations when those slices land.
+//
+// Partial unique indexes, CHECK constraints and exclusion constraints that Prisma cannot
+// express are added in the initial migration; see prisma/migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Core enums
+// ---------------------------------------------------------------------------
+
+enum BranchType {
+  HEAD_OFFICE
+  REGIONAL_OFFICE
+  PLANT
+  WAREHOUSE
+  CAFETERIA_SITE
+}
+
+enum LocationType {
+  SITE
+  BUILDING
+  FLOOR
+  ROOM
+  ZONE
+  PARKING_BAY
+  DESK
+}
+
+enum VendorCategory {
+  IT
+  MAINTENANCE
+  CAFETERIA
+  TRANSPORT
+  HOUSEKEEPING
+  OTHER
+}
+
+enum StorageProvider {
+  LOCAL
+  S3
+  AZURE_BLOB
+  GCS
+}
+
+enum AttachmentEntityType {
+  EMPLOYEE_DOCUMENT
+  LEAVE_APPLICATION
+  TICKET
+  TICKET_COMMENT
+  GRIEVANCE
+  ASSET
+  MAINTENANCE_REQUEST
+  CONTRACT
+  JOB_OFFER
+  CERTIFICATION
+  ANNOUNCEMENT
+  PAYSLIP
+  REPORT_EXECUTION
+  AI_MESSAGE
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum NotificationEntityType {
+  LEAVE_APPLICATION
+  TICKET
+  SERVICE_REQUEST
+  APPROVAL_REQUEST
+  ANNOUNCEMENT
+  PAYSLIP
+  MAINTENANCE_REQUEST
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+  CANCELLED
+}
+
+enum ActorType {
+  USER
+  SYSTEM
+  AI_ASSISTANT
+  INTEGRATION
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  APPROVE
+  REJECT
+  LOGIN
+  LOGOUT
+  EXPORT
+  VIEW_SENSITIVE
+  ASSIGN
+  ESCALATE
+  AI_ACTION_BLOCKED
+}
+
+enum ModuleCode {
+  HR
+  ATTENDANCE
+  LEAVE
+  PAYROLL
+  RECRUITMENT
+  PERFORMANCE
+  TRAINING
+  SERVICES
+  CAFETERIA
+  IT
+  ASSETS
+  FACILITIES
+  OPERATIONS
+  AUTH
+  AI
+  REPORTING
+}
+
+enum ApprovalSubjectType {
+  LEAVE_APPLICATION
+  PAYROLL_RUN
+  JOB_OFFER
+  EMPLOYEE_TRANSFER
+  GRIEVANCE
+  MEETING_ROOM_BOOKING
+  VISITOR_VISIT
+  PARKING_ALLOCATION
+  BONUS
+  OVERTIME
+}
+
+enum ApproverType {
+  ROLE
+  USER
+  MANAGER_OF_REQUESTER
+  DEPARTMENT_HEAD
+  PERMISSION
+}
+
+enum ApprovalStatus {
+  PENDING
+  IN_PROGRESS
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum ApprovalDecision {
+  APPROVE
+  REJECT
+  REQUEST_CHANGES
+  DELEGATE
+  COMMENT
+}
+
+// ---------------------------------------------------------------------------
+// Organisation enums
+// ---------------------------------------------------------------------------
+
+enum DepartmentType {
+  FUNCTIONAL
+  OPERATIONAL
+  SUPPORT
+  PROJECT
+}
+
+enum JobFamily {
+  MANAGEMENT
+  PROFESSIONAL
+  TECHNICAL
+  CLERICAL
+  OPERATIONAL
+  SUPPORT
+}
+
+enum EmploymentStatusCategory {
+  ACTIVE
+  INACTIVE
+  TERMINAL
+}
+
+enum HolidayType {
+  PUBLIC
+  COMPANY
+  OPTIONAL
+  RESTRICTED
+}
+
+// ---------------------------------------------------------------------------
+// HR enums
+// ---------------------------------------------------------------------------
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNDISCLOSED
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+  OTHER
+}
+
+enum EmployeeCategory {
+  OFFICE
+  OPERATIONAL
+  FIELD
+  MANAGEMENT
+}
+
+enum AddressType {
+  CURRENT
+  PERMANENT
+  MAILING
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  CHEQUE
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum EmploymentChangeType {
+  HIRE
+  CONFIRMATION
+  TRANSFER
+  PROMOTION
+  DEMOTION
+  STATUS_CHANGE
+  MANAGER_CHANGE
+  CORRECTION
+  SEPARATION
+}
+
+enum ContractType {
+  PERMANENT
+  FIXED_TERM
+  PROBATIONARY
+  INTERNSHIP
+  CONSULTANCY
+  DAILY_WAGE
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+  RENEWED
+}
+
+enum ProbationOutcome {
+  PENDING
+  CONFIRMED
+  EXTENDED
+  TERMINATED
+}
+
+enum OnboardingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+}
+
+enum OnboardingTaskCategory {
+  DOCUMENTS
+  IT_ACCOUNTS
+  ASSETS
+  TRAINING
+  PAYROLL
+  FACILITIES
+  ORIENTATION
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  WAIVED
+}
+
+enum OffboardingStatus {
+  INITIATED
+  IN_PROGRESS
+  CLEARANCE_PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum OffboardingTaskCategory {
+  ASSET_RETURN
+  ACCESS_REVOCATION
+  KNOWLEDGE_TRANSFER
+  FINAL_SETTLEMENT
+  EXIT_INTERVIEW
+  DOCUMENTS
+}
+
+enum ExitType {
+  RESIGNATION
+  TERMINATION
+  RETIREMENT
+  CONTRACT_END
+  ABSCONDING
+  DEATH
+}
+
+enum ExitReasonCategory {
+  COMPENSATION
+  CAREER_GROWTH
+  MANAGEMENT
+  WORK_LIFE
+  RELOCATION
+  HEALTH
+  OTHER
+}
+
+enum ClearanceArea {
+  IT
+  HR
+  FINANCE
+  ASSETS
+  FACILITIES
+  SECURITY
+  LIBRARY
+}
+
+enum ClearanceStatus {
+  PENDING
+  CLEARED
+  WAIVED
+  BLOCKED
+}
+
+enum TransferType {
+  DEPARTMENTAL
+  BRANCH
+  PROMOTION
+  DEMOTION
+  PROJECT
+}
+
+enum TransferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------------
+// Identity and access enums
+// ---------------------------------------------------------------------------
+
+enum AccountType {
+  EMPLOYEE
+  CONTRACTOR
+  SYSTEM_ADMIN
+  SERVICE_ACCOUNT
+}
+
+enum PermissionAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  APPROVE
+  EXPORT
+  ASSIGN
+  EXECUTE
+  CONFIRM
+  TRANSFER
+  PROMOTE
+  STATUS_UPDATE
+  TERMINATE
+}
+
+enum ScopeType {
+  GLOBAL
+  BRANCH
+  DEPARTMENT
+  LOCATION
+  SELF
+}
+
+/// Why an authentication attempt failed. Session expiry is a session lifecycle event, not a
+/// failed login, so it is deliberately absent (decision D-19).
+enum LoginFailureReason {
+  INVALID_CREDENTIALS
+  LOCKED
+  INACTIVE
+  MFA_FAILED
+  IP_BLOCKED
+}
+
+// ---------------------------------------------------------------------------
+// Core models
+// ---------------------------------------------------------------------------
+
+/// The company profile. Exactly one active row; enforced by a partial unique index
+/// on is_active in the initial migration.
+model Organization {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  legalName            String   @map("legal_name") @db.VarChar(200)
+  displayName          String   @map("display_name") @db.VarChar(120)
+  registrationNumber   String?  @unique @map("registration_number") @db.VarChar(64)
+  /// Ciphertext, never plaintext: AES-256-GCM at the application layer (architecture §19.1).
+  /// The plaintext identifier is never logged, audited or exported.
+  taxIdentifier        Bytes?   @map("tax_identifier")
+  /// No default: the currency is supplied explicitly at organisation provisioning (P5).
+  defaultCurrency      String   @map("default_currency") @db.Char(3)
+  timezone             String   @map("timezone") @db.VarChar(64)
+  fiscalYearStartMonth Int      @map("fiscal_year_start_month") @db.SmallInt
+  logoAttachmentId     String?  @map("logo_attachment_id") @db.Uuid
+  isActive             Boolean  @default(true) @map("is_active")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  logoAttachment Attachment? @relation("OrganizationLogo", fields: [logoAttachmentId], references: [id], onDelete: SetNull)
+  branches       Branch[]
+
+  @@index([isActive])
+  @@index([logoAttachmentId])
+  @@map("core_organization")
+}
+
+/// Company unit above departments: head office, plant, regional office.
+model Branch {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  organizationId    String     @map("organization_id") @db.Uuid
+  code              String     @unique @db.VarChar(24)
+  name              String     @db.VarChar(120)
+  branchType        BranchType @map("branch_type")
+  addressLocationId String?    @map("address_location_id") @db.Uuid
+  timezone          String?    @db.VarChar(64)
+  costCenterCode    String?    @map("cost_center_code") @db.VarChar(32)
+  isActive          Boolean    @default(true) @map("is_active")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// ON DELETE stays NO ACTION because the branch/location pair is resolved together by the
+  /// service; ON UPDATE is CASCADE like every other foreign key (F-04).
+  addressLocation     Location?            @relation("BranchAddress", fields: [addressLocationId], references: [id], onDelete: NoAction, onUpdate: Cascade)
+  locations           Location[]           @relation("LocationBranch")
+  departments         Department[]
+  holidays            Holiday[]
+  leavePolicies       LeavePolicy[]        @relation("LeavePolicyBranch")
+  employees           Employee[]
+  employmentHistory   EmploymentHistory[]
+  transfersFrom       EmployeeTransfer[]   @relation("TransferFromBranch")
+  transfersTo         EmployeeTransfer[]   @relation("TransferToBranch")
+  userRoleAssignments UserRoleAssignment[]
+  workSchedules       WorkSchedule[]
+
+  @@index([organizationId])
+  @@index([addressLocationId])
+  @@map("core_branch")
+}
+
+/// Single hierarchical location tree shared by every module.
+model Location {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  code             String       @unique @db.VarChar(32)
+  name             String       @db.VarChar(120)
+  locationType     LocationType @map("location_type")
+  parentLocationId String?      @map("parent_location_id") @db.Uuid
+  branchId         String?      @map("branch_id") @db.Uuid
+  floorNumber      Int?         @map("floor_number") @db.SmallInt
+  capacity         Int?
+  isBookable       Boolean      @default(false) @map("is_bookable")
+  addressLine1     String?      @map("address_line1") @db.VarChar(200)
+  addressLine2     String?      @map("address_line2") @db.VarChar(200)
+  city             String?      @db.VarChar(80)
+  state            String?      @db.VarChar(80)
+  postalCode       String?      @map("postal_code") @db.VarChar(20)
+  country          String?      @db.VarChar(80)
+  latitude         Decimal?     @db.Decimal(9, 6)
+  longitude        Decimal?     @db.Decimal(9, 6)
+  isActive         Boolean      @default(true) @map("is_active")
+  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parentLocation  Location?            @relation("LocationHierarchy", fields: [parentLocationId], references: [id], onDelete: Restrict)
+  childLocations  Location[]           @relation("LocationHierarchy")
+  branch          Branch?              @relation("LocationBranch", fields: [branchId], references: [id], onDelete: SetNull)
+  branchAddresses Branch[]             @relation("BranchAddress")
+  roleAssignments UserRoleAssignment[] @relation("UserRoleAssignmentLocation")
+
+  @@index([parentLocationId])
+  @@index([branchId, locationType])
+  @@index([locationType])
+  @@map("core_location")
+}
+
+/// External supplier or contractor, reused by several modules.
+model Vendor {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  code               String         @unique @db.VarChar(24)
+  name               String         @db.VarChar(160)
+  vendorCategory     VendorCategory @map("vendor_category")
+  contactName        String?        @map("contact_name") @db.VarChar(120)
+  contactPhone       String?        @map("contact_phone") @db.VarChar(32)
+  contactEmail       String?        @map("contact_email") @db.VarChar(160)
+  /// Ciphertext, never plaintext: AES-256-GCM at the application layer (architecture §19.1).
+  taxIdentifier      Bytes?         @map("tax_identifier")
+  address            String?        @db.VarChar(300)
+  contractExpiryDate DateTime?      @map("contract_expiry_date") @db.Date
+  isActive           Boolean        @default(true) @map("is_active")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([vendorCategory])
+  @@map("core_vendor")
+}
+
+/// File metadata. Bytes live in object storage, never in PostgreSQL.
+model Attachment {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  storageProvider  StorageProvider @map("storage_provider")
+  storageKey       String          @unique @map("storage_key") @db.VarChar(512)
+  originalFilename String          @map("original_filename") @db.VarChar(255)
+  mimeType         String          @map("mime_type") @db.VarChar(127)
+  sizeBytes        BigInt          @map("size_bytes")
+  checksumSha256   String          @map("checksum_sha256") @db.Char(64)
+  uploadedByUserId String?         @map("uploaded_by_user_id") @db.Uuid
+  isConfidential   Boolean         @default(false) @map("is_confidential")
+  deletedAt        DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploadedBy        User?              @relation("AttachmentUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  links             AttachmentLink[]
+  organizationLogos Organization[]     @relation("OrganizationLogo")
+  employeePhotos    Employee[]         @relation("EmployeePhoto")
+  employeeDocuments EmployeeDocument[] @relation("EmployeeDocumentAttachment")
+  contractDocuments Contract[]         @relation("ContractDocument")
+  leaveDocuments    LeaveApplication[] @relation("LeaveApplicationDocument")
+
+  @@index([checksumSha256])
+  @@index([uploadedByUserId])
+  @@map("core_attachment")
+}
+
+/// Attaches one file to any entity. Controlled polymorphism (decision D-11).
+model AttachmentLink {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  attachmentId   String               @map("attachment_id") @db.Uuid
+  entityType     AttachmentEntityType @map("entity_type")
+  entityId       String               @map("entity_id") @db.Uuid
+  linkedByUserId String?              @map("linked_by_user_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  linkedBy   User?      @relation("AttachmentLinkCreatedBy", fields: [linkedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([attachmentId, entityType, entityId])
+  @@index([entityType, entityId])
+  @@index([linkedByUserId])
+  @@map("core_attachment_link")
+}
+
+/// Outbox and delivery record for user notifications.
+model Notification {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  recipientUserId  String                  @map("recipient_user_id") @db.Uuid
+  channel          NotificationChannel
+  notificationCode String                  @map("notification_code") @db.VarChar(64)
+  title            String                  @db.VarChar(160)
+  body             String                  @db.Text
+  payload          Json?
+  entityType       NotificationEntityType? @map("entity_type")
+  entityId         String?                 @map("entity_id") @db.Uuid
+  status           NotificationStatus      @default(PENDING)
+  sentAt           DateTime?               @map("sent_at") @db.Timestamptz(6)
+  readAt           DateTime?               @map("read_at") @db.Timestamptz(6)
+  failureReason    String?                 @map("failure_reason") @db.VarChar(300)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  recipient User @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, status, createdAt(sort: Desc)])
+  @@map("core_notification")
+}
+
+/// Per-user channel preference for a notification code.
+model NotificationPreference {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  userId           String              @map("user_id") @db.Uuid
+  notificationCode String              @map("notification_code") @db.VarChar(64)
+  channel          NotificationChannel
+  isEnabled        Boolean             @default(true) @map("is_enabled")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("NotificationPreferenceUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationCode, channel])
+  @@map("core_notification_preference")
+}
+
+/// Append-only audit trail. Updates and deletes are blocked by a trigger.
+model AuditLog {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  occurredAt    DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorUserId   String?     @map("actor_user_id") @db.Uuid
+  actorType     ActorType   @map("actor_type")
+  action        AuditAction
+  entityType    String      @map("entity_type") @db.VarChar(64)
+  entityId      String      @map("entity_id") @db.Uuid
+  module        ModuleCode
+  beforeData    Json?       @map("before_data")
+  afterData     Json?       @map("after_data")
+  changedFields String[]    @map("changed_fields")
+  reason        String?     @db.VarChar(500)
+  ipAddress     String?     @map("ip_address") @db.Inet
+  userAgent     String?     @map("user_agent") @db.VarChar(300)
+  requestId     String?     @map("request_id") @db.Uuid
+  /// FK to ai_workflow_execution lands with the AI slice; no relation yet.
+  aiExecutionId String?     @map("ai_execution_id") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  actorUser User? @relation("AuditLogActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, occurredAt(sort: Desc)])
+  @@index([actorUserId, occurredAt(sort: Desc)])
+  @@index([module, occurredAt(sort: Desc)])
+  @@map("core_audit_log")
+}
+
+/// Versioned, reusable approval definition.
+model ApprovalWorkflow {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  code        String              @db.VarChar(64)
+  name        String              @db.VarChar(160)
+  module      ModuleCode
+  subjectType ApprovalSubjectType @map("subject_type")
+  version     Int                 @default(1)
+  description String?             @db.VarChar(500)
+  isActive    Boolean             @default(true) @map("is_active")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  steps    ApprovalWorkflowStep[]
+  requests ApprovalRequest[]
+
+  @@unique([code, version])
+  @@index([module, subjectType])
+  @@map("core_approval_workflow")
+}
+
+/// Ordered step of an approval workflow with its approver rule and SLA.
+model ApprovalWorkflowStep {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  workflowId     String       @map("workflow_id") @db.Uuid
+  sequence       Int          @db.SmallInt
+  name           String       @db.VarChar(120)
+  approverType   ApproverType @map("approver_type")
+  roleId         String?      @map("role_id") @db.Uuid
+  userId         String?      @map("user_id") @db.Uuid
+  permissionCode String?      @map("permission_code") @db.VarChar(96)
+  minApprovals   Int          @default(1) @map("min_approvals") @db.SmallInt
+  isOptional     Boolean      @default(false) @map("is_optional")
+  slaHours       Int?         @map("sla_hours")
+  canDelegate    Boolean      @default(true) @map("can_delegate")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workflow ApprovalWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  role     Role?            @relation("ApprovalStepRole", fields: [roleId], references: [id], onDelete: Restrict)
+  user     User?            @relation("ApprovalStepUser", fields: [userId], references: [id], onDelete: SetNull)
+  actions  ApprovalAction[]
+
+  @@unique([workflowId, sequence])
+  @@index([roleId])
+  @@index([userId])
+  @@map("core_approval_workflow_step")
+}
+
+/// One in-flight approval for one subject record. subject_id carries no foreign key;
+/// the subject row stores approval_request_id (decision D-05).
+model ApprovalRequest {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  workflowId          String              @map("workflow_id") @db.Uuid
+  subjectType         ApprovalSubjectType @map("subject_type")
+  subjectId           String              @map("subject_id") @db.Uuid
+  requestedByUserId   String              @map("requested_by_user_id") @db.Uuid
+  status              ApprovalStatus      @default(PENDING)
+  currentStepSequence Int?                @map("current_step_sequence") @db.SmallInt
+  submittedAt         DateTime            @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  dueAt               DateTime?           @map("due_at") @db.Timestamptz(6)
+  completedAt         DateTime?           @map("completed_at") @db.Timestamptz(6)
+  summary             String?             @db.VarChar(500)
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workflow    ApprovalWorkflow @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  requestedBy User             @relation("ApprovalRequestRaisedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  actions     ApprovalAction[]
+
+  employeeTransfers EmployeeTransfer[]
+  offboardingCases  OffboardingCase[]
+  leaveApplications LeaveApplication[]
+
+  @@index([status, dueAt])
+  @@index([subjectType, subjectId])
+  @@index([workflowId])
+  @@index([requestedByUserId])
+  @@map("core_approval_request")
+}
+
+/// A decision or comment recorded at one step.
+model ApprovalAction {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  approvalRequestId String           @map("approval_request_id") @db.Uuid
+  stepId            String           @map("step_id") @db.Uuid
+  actorUserId       String           @map("actor_user_id") @db.Uuid
+  decision          ApprovalDecision
+  comment           String?          @db.Text
+  delegatedToUserId String?          @map("delegated_to_user_id") @db.Uuid
+  actedAt           DateTime         @default(now()) @map("acted_at") @db.Timestamptz(6)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Approval actions are append-only evidence: a request cannot be deleted while actions exist (F-01).
+  approvalRequest ApprovalRequest      @relation(fields: [approvalRequestId], references: [id], onDelete: Restrict)
+  step            ApprovalWorkflowStep @relation(fields: [stepId], references: [id], onDelete: Restrict)
+  actor           User                 @relation("ApprovalActionActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  delegatedTo     User?                @relation("ApprovalActionDelegate", fields: [delegatedToUserId], references: [id], onDelete: SetNull)
+
+  @@index([approvalRequestId, actedAt])
+  @@index([actorUserId, actedAt(sort: Desc)])
+  @@index([stepId])
+  @@index([delegatedToUserId])
+  @@map("core_approval_action")
+}
+
+/// Temporary transfer of approval authority.
+model ApprovalDelegation {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  fromUserId      String      @map("from_user_id") @db.Uuid
+  toUserId        String      @map("to_user_id") @db.Uuid
+  module          ModuleCode?
+  startsAt        DateTime    @map("starts_at") @db.Timestamptz(6)
+  endsAt          DateTime    @map("ends_at") @db.Timestamptz(6)
+  reason          String      @db.VarChar(300)
+  createdByUserId String      @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  fromUser  User @relation("ApprovalDelegationFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser    User @relation("ApprovalDelegationTo", fields: [toUserId], references: [id], onDelete: Cascade)
+  createdBy User @relation("ApprovalDelegationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([fromUserId, startsAt, endsAt])
+  @@index([toUserId])
+  @@index([createdByUserId])
+  @@map("core_approval_delegation")
+}
+
+// ---------------------------------------------------------------------------
+// Organisation models
+// ---------------------------------------------------------------------------
+
+/// Organisational unit; hierarchy by adjacency list.
+model Department {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  branchId           String         @map("branch_id") @db.Uuid
+  parentDepartmentId String?        @map("parent_department_id") @db.Uuid
+  code               String         @unique @db.VarChar(32)
+  name               String         @db.VarChar(120)
+  departmentType     DepartmentType @map("department_type")
+  headEmployeeId     String?        @map("head_employee_id") @db.Uuid
+  costCenterCode     String?        @map("cost_center_code") @db.VarChar(32)
+  description        String?        @db.VarChar(500)
+  isActive           Boolean        @default(true) @map("is_active")
+  deletedAt          DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch           Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parentDepartment Department?  @relation("DepartmentHierarchy", fields: [parentDepartmentId], references: [id], onDelete: Restrict)
+  childDepartments Department[] @relation("DepartmentHierarchy")
+  headEmployee     Employee?    @relation("DepartmentHead", fields: [headEmployeeId], references: [id], onDelete: SetNull)
+
+  positions         Position[]
+  employees         Employee[]           @relation("EmployeeDepartment")
+  leavePolicies     LeavePolicy[]        @relation("LeavePolicyDepartment")
+  employmentHistory EmploymentHistory[]
+  transfersFrom     EmployeeTransfer[]   @relation("TransferFromDepartment")
+  transfersTo       EmployeeTransfer[]   @relation("TransferToDepartment")
+  onboardingTasks   OnboardingTask[]     @relation("OnboardingTaskDepartment")
+  roleAssignments   UserRoleAssignment[]
+
+  @@index([parentDepartmentId])
+  @@index([branchId])
+  @@index([headEmployeeId])
+  @@map("org_department")
+}
+
+/// Job title catalogue: what a job is, independent of who holds it.
+model Designation {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  code         String    @unique @db.VarChar(32)
+  title        String    @db.VarChar(120)
+  gradeLevel   Int       @map("grade_level") @db.SmallInt
+  jobFamily    JobFamily @map("job_family")
+  isManagerial Boolean   @default(false) @map("is_managerial")
+  description  String?   @db.VarChar(500)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  positions Position[]
+
+  @@index([gradeLevel])
+  @@index([jobFamily])
+  @@map("org_designation")
+}
+
+/// Approved headcount slot: one designation in one department with a reporting line.
+model Position {
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  departmentId        String   @map("department_id") @db.Uuid
+  designationId       String   @map("designation_id") @db.Uuid
+  reportsToPositionId String?  @map("reports_to_position_id") @db.Uuid
+  code                String   @unique @db.VarChar(32)
+  titleOverride       String?  @map("title_override") @db.VarChar(120)
+  headcount           Int      @default(1) @db.SmallInt
+  /// Creating a position is not an approval; an approval workflow sets this (P8-B).
+  isApproved          Boolean  @default(false) @map("is_approved")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  department           Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  designation          Designation @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  reportsToPosition    Position?   @relation("PositionHierarchy", fields: [reportsToPositionId], references: [id], onDelete: Restrict)
+  subordinatePositions Position[]  @relation("PositionHierarchy")
+
+  employees         Employee[]
+  employmentHistory EmploymentHistory[]
+  transfersFrom     EmployeeTransfer[]  @relation("TransferFromPosition")
+  transfersTo       EmployeeTransfer[]  @relation("TransferToPosition")
+
+  @@index([departmentId])
+  @@index([designationId])
+  @@index([reportsToPositionId])
+  @@map("org_position")
+}
+
+/// Configurable terms of employment.
+model EmploymentType {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  code              String   @unique @db.VarChar(24)
+  name              String   @db.VarChar(80)
+  isContractor      Boolean  @default(false) @map("is_contractor")
+  isPayrollEligible Boolean  @default(true) @map("is_payroll_eligible")
+  requiresEndDate   Boolean  @default(false) @map("requires_end_date")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employees         Employee[]
+  employmentHistory EmploymentHistory[]
+  leavePolicies     LeavePolicy[]       @relation("LeavePolicyEmploymentType")
+
+  @@index([isActive])
+  @@map("org_employment_type")
+}
+
+/// Lifecycle state of an employment.
+model EmploymentStatus {
+  id             String                   @id @default(uuid(7)) @db.Uuid
+  code           String                   @unique @db.VarChar(24)
+  name           String                   @db.VarChar(80)
+  statusCategory EmploymentStatusCategory @map("status_category")
+  isTerminal     Boolean                  @default(false) @map("is_terminal")
+  isActive       Boolean                  @default(true) @map("is_active")
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employees         Employee[]
+  employmentHistory EmploymentHistory[]
+
+  @@index([statusCategory])
+  @@map("org_employment_status")
+}
+
+/// Public, company or optional holiday, optionally scoped to a branch.
+model Holiday {
+  id                  String      @id @default(uuid(7)) @db.Uuid
+  name                String      @db.VarChar(120)
+  holidayDate         DateTime    @map("holiday_date") @db.Date
+  holidayType         HolidayType @map("holiday_type")
+  branchId            String?     @map("branch_id") @db.Uuid
+  isRecurringAnnually Boolean     @default(false) @map("is_recurring_annually")
+  isActive            Boolean     @default(true) @map("is_active")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([holidayDate])
+  @@index([branchId])
+  @@map("org_holiday")
+}
+
+// ---------------------------------------------------------------------------
+// HR models
+// ---------------------------------------------------------------------------
+
+/// The employment record. Deliberately not an authentication account (decision D-03).
+/// Operational staff exist here without any auth_user row.
+model Employee {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  employeeNumber     String             @unique @map("employee_number") @db.VarChar(32)
+  firstName          String             @map("first_name") @db.VarChar(80)
+  middleName         String?            @map("middle_name") @db.VarChar(80)
+  lastName           String             @map("last_name") @db.VarChar(80)
+  preferredName      String?            @map("preferred_name") @db.VarChar(80)
+  dateOfBirth        DateTime           @map("date_of_birth") @db.Date
+  gender             Gender
+  maritalStatus      MaritalStatus?     @map("marital_status")
+  nationality        String?            @db.VarChar(80)
+  personalEmail      String?            @map("personal_email") @db.VarChar(160)
+  /// Live-only unique (D-18): partial unique index uq_hr_employee_work_email_live on
+  /// (work_email) WHERE deleted_at IS NULL; a soft-deleted record releases the address.
+  workEmail          String?            @map("work_email") @db.VarChar(160)
+  personalPhone      String?            @map("personal_phone") @db.VarChar(32)
+  workPhone          String?            @map("work_phone") @db.VarChar(32)
+  photoAttachmentId  String?            @map("photo_attachment_id") @db.Uuid
+  branchId           String             @map("branch_id") @db.Uuid
+  departmentId       String             @map("department_id") @db.Uuid
+  positionId         String             @map("position_id") @db.Uuid
+  employmentTypeId   String             @map("employment_type_id") @db.Uuid
+  employmentStatusId String             @map("employment_status_id") @db.Uuid
+  managerEmployeeId  String?            @map("manager_employee_id") @db.Uuid
+  /// Live-only unique (D-18): partial unique index uq_hr_employee_user_id_live on
+  /// (user_id) WHERE deleted_at IS NULL lives in the initial migration. A terminated
+  /// employee keeps this link; a soft-deleted record releases it. Always read it
+  /// with deletedAt: null.
+  userId             String?            @map("user_id") @db.Uuid
+  hireDate           DateTime           @map("hire_date") @db.Date
+  confirmationDate   DateTime?          @map("confirmation_date") @db.Date
+  /// OFFICE or FACTORY. Drives establishment-specific leave policies (LM-R4); null fails closed to
+  /// policies that are deliberately global.
+  establishmentType  EstablishmentType? @map("establishment_type")
+  terminationDate    DateTime?          @map("termination_date") @db.Date
+  terminationReason  String?            @map("termination_reason") @db.VarChar(300)
+  employeeCategory   EmployeeCategory   @map("employee_category")
+  isActive           Boolean            @default(true) @map("is_active")
+  deletedAt          DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user             User?            @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  photoAttachment  Attachment?      @relation("EmployeePhoto", fields: [photoAttachmentId], references: [id], onDelete: SetNull)
+  branch           Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department       Department       @relation("EmployeeDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  position         Position         @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  employmentType   EmploymentType   @relation(fields: [employmentTypeId], references: [id], onDelete: Restrict)
+  employmentStatus EmploymentStatus @relation(fields: [employmentStatusId], references: [id], onDelete: Restrict)
+  manager          Employee?        @relation("EmployeeManager", fields: [managerEmployeeId], references: [id], onDelete: SetNull)
+  directReports    Employee[]       @relation("EmployeeManager")
+
+  addresses           EmployeeAddress[]
+  emergencyContacts   EmployeeEmergencyContact[]
+  payrollProfile      EmployeePayrollProfile?
+  documents           EmployeeDocument[]
+  leaveCancellationRequests LeaveCancellationRequest[] @relation("LeaveCancellationRequestEmployee")
+  employmentHistory   EmploymentHistory[]        @relation("EmploymentHistoryEmployee")
+  managedHistory      EmploymentHistory[]        @relation("EmploymentHistoryManager")
+  contracts           Contract[]
+  probationRecords    ProbationRecord[]          @relation("ProbationRecordEmployee")
+  evaluatedProbations ProbationRecord[]          @relation("ProbationEvaluatedBy")
+  onboardingCase      OnboardingCase?
+  offboardingCase     OffboardingCase?
+  conductedInterviews ExitInterview[]            @relation("ExitInterviewConductedBy")
+  transfers           EmployeeTransfer[]         @relation("EmployeeTransferEmployee")
+  headOfDepartments   Department[]               @relation("DepartmentHead")
+  scheduleAssignments ScheduleAssignment[]       @relation("ScheduleAssignmentEmployee")
+  attendanceRecords   AttendanceRecord[]         @relation("AttendanceRecordEmployee")
+  clockEvents         ClockEvent[]               @relation("ClockEventEmployee")
+
+  profileChangeRequests ProfileChangeRequest[]      @relation("ProfileChangeRequestEmployee")
+
+  leaveApplications     LeaveApplication[]          @relation("LeaveApplicationEmployee")
+  leaveHandovers        LeaveApplication[]          @relation("LeaveApplicationHandover")
+  leaveProjections      LeaveAttendanceProjection[]
+  leaveBalances         LeaveBalance[]              @relation("LeaveBalanceEmployee")
+  leaveAccruals         LeaveAccrual[]              @relation("LeaveAccrualEmployee")
+  employeeLeavePolicies EmployeeLeavePolicy[]       @relation("EmployeeLeavePolicyEmployee")
+
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([managerEmployeeId])
+  @@index([employmentStatusId])
+  @@index([branchId])
+  @@index([lastName, firstName])
+  @@index([userId])
+  @@index([photoAttachmentId])
+  @@index([employmentTypeId])
+  @@map("hr_employee")
+}
+
+/// Current, permanent and mailing addresses.
+model EmployeeAddress {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  employeeId   String      @map("employee_id") @db.Uuid
+  addressType  AddressType @map("address_type")
+  addressLine1 String      @map("address_line1") @db.VarChar(200)
+  addressLine2 String?     @map("address_line2") @db.VarChar(200)
+  city         String      @db.VarChar(80)
+  state        String?     @db.VarChar(80)
+  postalCode   String?     @map("postal_code") @db.VarChar(20)
+  country      String      @db.VarChar(80)
+  isPrimary    Boolean     @default(false) @map("is_primary")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, addressType])
+  @@map("hr_employee_address")
+}
+
+/// Emergency contact persons.
+model EmployeeEmergencyContact {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  employeeId     String   @map("employee_id") @db.Uuid
+  fullName       String   @map("full_name") @db.VarChar(120)
+  relationship   String   @db.VarChar(60)
+  phone          String   @db.VarChar(32)
+  alternatePhone String?  @map("alternate_phone") @db.VarChar(32)
+  email          String?  @db.VarChar(160)
+  isPrimary      Boolean  @default(false) @map("is_primary")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, phone])
+  @@map("hr_employee_emergency_contact")
+}
+
+/// Encrypted bank and statutory identifiers. The most sensitive HR table.
+model EmployeePayrollProfile {
+  id                            String        @id @default(uuid(7)) @db.Uuid
+  employeeId                    String        @unique @map("employee_id") @db.Uuid
+  paymentMethod                 PaymentMethod @map("payment_method")
+  bankName                      String?       @map("bank_name") @db.VarChar(120)
+  bankBranch                    String?       @map("bank_branch") @db.VarChar(120)
+  accountTitle                  String?       @map("account_title") @db.VarChar(120)
+  accountNumberEncrypted        Bytes?        @map("account_number_encrypted")
+  ibanEncrypted                 Bytes?        @map("iban_encrypted")
+  taxIdentifierEncrypted        Bytes?        @map("tax_identifier_encrypted")
+  socialSecurityNumberEncrypted Bytes?        @map("social_security_number_encrypted")
+  /// FK to pay_tax_regime lands with the payroll slice; no relation yet.
+  taxRegimeId                   String?       @map("tax_regime_id") @db.Uuid
+  isActive                      Boolean       @default(true) @map("is_active")
+  createdAt                     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Bank and tax identifiers are financial evidence: the employee cannot be deleted while this exists (F-01).
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@map("hr_employee_payroll_profile")
+}
+
+/// Catalogue of required employee documents.
+model DocumentType {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  code           String   @unique @db.VarChar(32)
+  name           String   @db.VarChar(120)
+  requiresExpiry Boolean  @default(false) @map("requires_expiry")
+  isMandatory    Boolean  @default(false) @map("is_mandatory")
+  isConfidential Boolean  @default(false) @map("is_confidential")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  documents EmployeeDocument[]
+
+  @@map("hr_document_type")
+}
+
+/// Document held by an employee with its verification state.
+model EmployeeDocument {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  employeeId       String         @map("employee_id") @db.Uuid
+  documentTypeId   String         @map("document_type_id") @db.Uuid
+  attachmentId     String         @map("attachment_id") @db.Uuid
+  documentNumber   String?        @map("document_number") @db.VarChar(64)
+  issueDate        DateTime?      @map("issue_date") @db.Date
+  expiryDate       DateTime?      @map("expiry_date") @db.Date
+  status           DocumentStatus @default(PENDING)
+  verifiedByUserId String?        @map("verified_by_user_id") @db.Uuid
+  verifiedAt       DateTime?      @map("verified_at") @db.Timestamptz(6)
+  rejectionReason  String?        @map("rejection_reason") @db.VarChar(300)
+  isConfidential   Boolean        @default(false) @map("is_confidential")
+  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Documents are legal evidence: the employee cannot be deleted while documents exist (F-01).
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  documentType DocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  attachment   Attachment   @relation("EmployeeDocumentAttachment", fields: [attachmentId], references: [id], onDelete: Restrict)
+  verifiedBy   User?        @relation("EmployeeDocumentVerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, documentTypeId])
+  @@index([documentTypeId])
+  @@index([attachmentId])
+  @@index([verifiedByUserId])
+  @@map("hr_employee_document")
+}
+
+/// Effective-dated, append-only timeline of structural and status changes.
+model EmploymentHistory {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  employeeId         String               @map("employee_id") @db.Uuid
+  effectiveFrom      DateTime             @map("effective_from") @db.Date
+  effectiveTo        DateTime?            @map("effective_to") @db.Date
+  branchId           String               @map("branch_id") @db.Uuid
+  departmentId       String               @map("department_id") @db.Uuid
+  positionId         String               @map("position_id") @db.Uuid
+  employmentTypeId   String               @map("employment_type_id") @db.Uuid
+  employmentStatusId String               @map("employment_status_id") @db.Uuid
+  managerEmployeeId  String?              @map("manager_employee_id") @db.Uuid
+  changeType         EmploymentChangeType @map("change_type")
+  changeReason       String?              @map("change_reason") @db.VarChar(300)
+  approvedByUserId   String?              @map("approved_by_user_id") @db.Uuid
+  sourceTransferId   String?              @map("source_transfer_id") @db.Uuid
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee         Employee          @relation("EmploymentHistoryEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  branch           Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department       Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  position         Position          @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  employmentType   EmploymentType    @relation(fields: [employmentTypeId], references: [id], onDelete: Restrict)
+  employmentStatus EmploymentStatus  @relation(fields: [employmentStatusId], references: [id], onDelete: Restrict)
+  manager          Employee?         @relation("EmploymentHistoryManager", fields: [managerEmployeeId], references: [id], onDelete: SetNull)
+  approvedBy       User?             @relation("EmploymentHistoryApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  sourceTransfer   EmployeeTransfer? @relation("EmploymentHistorySourceTransfer", fields: [sourceTransferId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, effectiveFrom])
+  @@index([employeeId, effectiveFrom(sort: Desc)])
+  @@index([branchId])
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([employmentTypeId])
+  @@index([employmentStatusId])
+  @@index([managerEmployeeId])
+  @@index([approvedByUserId])
+  @@index([sourceTransferId])
+  @@map("hr_employment_history")
+}
+
+/// Employment contract with its term and status.
+model Contract {
+  id                   String         @id @default(uuid(7)) @db.Uuid
+  employeeId           String         @map("employee_id") @db.Uuid
+  contractNumber       String         @unique @map("contract_number") @db.VarChar(32)
+  contractType         ContractType   @map("contract_type")
+  startDate            DateTime       @map("start_date") @db.Date
+  endDate              DateTime?      @map("end_date") @db.Date
+  probationEndDate     DateTime?      @map("probation_end_date") @db.Date
+  noticePeriodDays     Int?           @map("notice_period_days") @db.SmallInt
+  status               ContractStatus @default(DRAFT)
+  signedAt             DateTime?      @map("signed_at") @db.Timestamptz(6)
+  terminatedAt         DateTime?      @map("terminated_at") @db.Timestamptz(6)
+  terminationReason    String?        @map("termination_reason") @db.VarChar(300)
+  documentAttachmentId String?        @map("document_attachment_id") @db.Uuid
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee           Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  documentAttachment Attachment?       @relation("ContractDocument", fields: [documentAttachmentId], references: [id], onDelete: SetNull)
+  probationRecords   ProbationRecord[]
+
+  @@index([employeeId, startDate(sort: Desc)])
+  @@index([status, endDate])
+  @@index([documentAttachmentId])
+  @@map("hr_contract")
+}
+
+/// Probation period and its outcome.
+model ProbationRecord {
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  employeeId            String           @map("employee_id") @db.Uuid
+  contractId            String           @map("contract_id") @db.Uuid
+  startDate             DateTime         @map("start_date") @db.Date
+  scheduledEndDate      DateTime         @map("scheduled_end_date") @db.Date
+  extendedEndDate       DateTime?        @map("extended_end_date") @db.Date
+  outcome               ProbationOutcome @default(PENDING)
+  evaluatedByEmployeeId String?          @map("evaluated_by_employee_id") @db.Uuid
+  evaluatedAt           DateTime?        @map("evaluated_at") @db.Timestamptz(6)
+  notes                 String?          @db.VarChar(500)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee    Employee  @relation("ProbationRecordEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  contract    Contract  @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  evaluatedBy Employee? @relation("ProbationEvaluatedBy", fields: [evaluatedByEmployeeId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, startDate])
+  @@index([outcome, scheduledEndDate])
+  @@index([contractId])
+  @@index([evaluatedByEmployeeId])
+  @@map("hr_probation_record")
+}
+
+/// Onboarding tracker for a new employee.
+model OnboardingCase {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  employeeId  String           @unique @map("employee_id") @db.Uuid
+  ownerUserId String?          @map("owner_user_id") @db.Uuid
+  status      OnboardingStatus @default(NOT_STARTED)
+  startedAt   DateTime?        @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime?        @map("completed_at") @db.Timestamptz(6)
+  notes       String?          @db.VarChar(500)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee  Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  ownerUser User?            @relation("OnboardingCaseOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  tasks     OnboardingTask[]
+
+  @@index([status])
+  @@index([ownerUserId])
+  @@map("hr_onboarding_case")
+}
+
+/// Individual onboarding action with owner and due date.
+model OnboardingTask {
+  id                   String                 @id @default(uuid(7)) @db.Uuid
+  onboardingCaseId     String                 @map("onboarding_case_id") @db.Uuid
+  title                String                 @db.VarChar(160)
+  category             OnboardingTaskCategory
+  assigneeUserId       String?                @map("assignee_user_id") @db.Uuid
+  assigneeDepartmentId String?                @map("assignee_department_id") @db.Uuid
+  dueDate              DateTime?              @map("due_date") @db.Date
+  status               TaskStatus             @default(PENDING)
+  completedAt          DateTime?              @map("completed_at") @db.Timestamptz(6)
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  onboardingCase     OnboardingCase @relation(fields: [onboardingCaseId], references: [id], onDelete: Cascade)
+  assigneeUser       User?          @relation("OnboardingTaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  assigneeDepartment Department?    @relation("OnboardingTaskDepartment", fields: [assigneeDepartmentId], references: [id], onDelete: SetNull)
+
+  @@index([onboardingCaseId, status])
+  @@index([assigneeUserId, status])
+  @@index([assigneeDepartmentId])
+  @@map("hr_onboarding_task")
+}
+
+/// Exit tracker for a departing employee.
+model OffboardingCase {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  employeeId        String            @unique @map("employee_id") @db.Uuid
+  exitType          ExitType          @map("exit_type")
+  resignationDate   DateTime?         @map("resignation_date") @db.Date
+  lastWorkingDay    DateTime          @map("last_working_day") @db.Date
+  status            OffboardingStatus @default(INITIATED)
+  approvalRequestId String?           @map("approval_request_id") @db.Uuid
+  reason            String?           @db.VarChar(500)
+  completedAt       DateTime?         @map("completed_at") @db.Timestamptz(6)
+  notes             String?           @db.VarChar(500)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// The exit record is evidence: the employee cannot be deleted while a case exists (F-01).
+  employee        Employee            @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  approvalRequest ApprovalRequest?    @relation(fields: [approvalRequestId], references: [id], onDelete: SetNull)
+  tasks           OffboardingTask[]
+  exitInterview   ExitInterview?
+  clearanceItems  ExitClearanceItem[]
+
+  @@index([status, lastWorkingDay])
+  @@index([approvalRequestId])
+  @@map("hr_offboarding_case")
+}
+
+/// Individual exit action with owner and due date.
+model OffboardingTask {
+  id                String                  @id @default(uuid(7)) @db.Uuid
+  offboardingCaseId String                  @map("offboarding_case_id") @db.Uuid
+  title             String                  @db.VarChar(160)
+  category          OffboardingTaskCategory
+  assigneeUserId    String?                 @map("assignee_user_id") @db.Uuid
+  dueDate           DateTime?               @map("due_date") @db.Date
+  status            TaskStatus              @default(PENDING)
+  completedAt       DateTime?               @map("completed_at") @db.Timestamptz(6)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Tasks are part of the exit record: deleting a case must fail while tasks exist (F-01).
+  offboardingCase OffboardingCase @relation(fields: [offboardingCaseId], references: [id], onDelete: Restrict)
+  assigneeUser    User?           @relation("OffboardingTaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+
+  @@index([offboardingCaseId, status])
+  @@index([assigneeUserId])
+  @@map("hr_offboarding_task")
+}
+
+/// Exit interview outcome and feedback.
+model ExitInterview {
+  id                    String             @id @default(uuid(7)) @db.Uuid
+  offboardingCaseId     String             @unique @map("offboarding_case_id") @db.Uuid
+  conductedByEmployeeId String?            @map("conducted_by_employee_id") @db.Uuid
+  conductedAt           DateTime?          @map("conducted_at") @db.Timestamptz(6)
+  primaryReason         ExitReasonCategory @map("primary_reason")
+  feedback              String?            @db.Text
+  /// true = yes, false = no, NULL = unanswered or not applicable (P8-C).
+  wouldRecommend        Boolean?           @map("would_recommend")
+  /// true = yes, false = no, NULL = unanswered or not applicable (P8-C).
+  wouldRehire           Boolean?           @map("would_rehire")
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// The interview is confidential evidence: deleting a case must fail while it exists (F-01).
+  offboardingCase OffboardingCase @relation(fields: [offboardingCaseId], references: [id], onDelete: Restrict)
+  conductedBy     Employee?       @relation("ExitInterviewConductedBy", fields: [conductedByEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([conductedByEmployeeId])
+  @@map("hr_exit_interview")
+}
+
+/// Per-area clearance item for an exit.
+model ExitClearanceItem {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  offboardingCaseId String          @map("offboarding_case_id") @db.Uuid
+  clearanceArea     ClearanceArea   @map("clearance_area")
+  ownerUserId       String?         @map("owner_user_id") @db.Uuid
+  status            ClearanceStatus @default(PENDING)
+  clearedAt         DateTime?       @map("cleared_at") @db.Timestamptz(6)
+  notes             String?         @db.VarChar(300)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Clearance records prove assets and access were returned: deleting a case must fail (F-01).
+  offboardingCase OffboardingCase @relation(fields: [offboardingCaseId], references: [id], onDelete: Restrict)
+  ownerUser       User?           @relation("ExitClearanceOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@unique([offboardingCaseId, clearanceArea])
+  @@index([ownerUserId])
+  @@map("hr_exit_clearance_item")
+}
+
+/// Requested department, branch or position move.
+model EmployeeTransfer {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  employeeId        String         @map("employee_id") @db.Uuid
+  fromDepartmentId  String         @map("from_department_id") @db.Uuid
+  toDepartmentId    String         @map("to_department_id") @db.Uuid
+  fromPositionId    String         @map("from_position_id") @db.Uuid
+  toPositionId      String         @map("to_position_id") @db.Uuid
+  fromBranchId      String         @map("from_branch_id") @db.Uuid
+  toBranchId        String         @map("to_branch_id") @db.Uuid
+  effectiveDate     DateTime       @map("effective_date") @db.Date
+  transferType      TransferType   @map("transfer_type")
+  reason            String?        @db.VarChar(500)
+  status            TransferStatus @default(DRAFT)
+  approvalRequestId String?        @map("approval_request_id") @db.Uuid
+  requestedByUserId String         @map("requested_by_user_id") @db.Uuid
+  approvedByUserId  String?        @map("approved_by_user_id") @db.Uuid
+  approvedAt        DateTime?      @map("approved_at") @db.Timestamptz(6)
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee        Employee         @relation("EmployeeTransferEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  fromDepartment  Department       @relation("TransferFromDepartment", fields: [fromDepartmentId], references: [id], onDelete: Restrict)
+  toDepartment    Department       @relation("TransferToDepartment", fields: [toDepartmentId], references: [id], onDelete: Restrict)
+  fromPosition    Position         @relation("TransferFromPosition", fields: [fromPositionId], references: [id], onDelete: Restrict)
+  toPosition      Position         @relation("TransferToPosition", fields: [toPositionId], references: [id], onDelete: Restrict)
+  fromBranch      Branch           @relation("TransferFromBranch", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranch        Branch           @relation("TransferToBranch", fields: [toBranchId], references: [id], onDelete: Restrict)
+  approvalRequest ApprovalRequest? @relation(fields: [approvalRequestId], references: [id], onDelete: SetNull)
+  requestedBy     User             @relation("EmployeeTransferRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  approvedBy      User?            @relation("EmployeeTransferApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  employmentHistory EmploymentHistory[] @relation("EmploymentHistorySourceTransfer")
+
+  @@index([employeeId, effectiveDate(sort: Desc)])
+  @@index([status])
+  @@index([fromDepartmentId])
+  @@index([toDepartmentId])
+  @@index([fromPositionId])
+  @@index([toPositionId])
+  @@index([fromBranchId])
+  @@index([toBranchId])
+  @@index([approvalRequestId])
+  @@index([requestedByUserId])
+  @@index([approvedByUserId])
+  @@map("hr_employee_transfer")
+}
+
+// ---------------------------------------------------------------------------
+// Identity and access models
+//
+// User, Role, Permission, RolePermission and UserRoleAssignment are the identity and
+// RBAC tables the core and HR slices depend on. They carry no session state and no
+// authentication endpoints; those belong to the authentication milestone.
+// ---------------------------------------------------------------------------
+
+/// Authentication principal. Deliberately separate from Employee (decision D-03).
+/// Administrators exist here without an employee record; operational staff exist as
+/// employees without a user record.
+model User {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  email              String      @db.VarChar(160)
+  username           String      @db.VarChar(64)
+  passwordHash       String      @map("password_hash") @db.VarChar(255)
+  passwordChangedAt  DateTime?   @map("password_changed_at") @db.Timestamptz(6)
+  mustChangePassword Boolean     @default(false) @map("must_change_password")
+  isActive           Boolean     @default(true) @map("is_active")
+  isLocked           Boolean     @default(false) @map("is_locked")
+  failedLoginCount   Int         @default(0) @map("failed_login_count") @db.SmallInt
+  lockedUntil        DateTime?   @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt        DateTime?   @map("last_login_at") @db.Timestamptz(6)
+  mfaEnabled         Boolean     @default(false) @map("mfa_enabled")
+  mfaSecretEncrypted Bytes?      @map("mfa_secret_encrypted")
+  accountType        AccountType @map("account_type")
+  deletedAt          DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Every employment record, live and soft-deleted. At most one live record per
+
+  /// user is enforced by the partial unique index on hr_employee.user_id.
+
+  employees Employee[] @relation("EmployeeUser")
+
+  attachmentsUploaded     Attachment[]             @relation("AttachmentUploadedBy")
+  attachmentLinks         AttachmentLink[]         @relation("AttachmentLinkCreatedBy")
+  notifications           Notification[]           @relation("NotificationRecipient")
+  notificationPreferences NotificationPreference[] @relation("NotificationPreferenceUser")
+  leaveCancellationRequestsRaised   LeaveCancellationRequest[] @relation("LeaveCancellationRequestRaisedBy")
+  leaveCancellationRequestsDecided  LeaveCancellationRequest[] @relation("LeaveCancellationRequestDecidedBy")
+  auditLogs               AuditLog[]               @relation("AuditLogActor")
+
+  approvalSteps            ApprovalWorkflowStep[] @relation("ApprovalStepUser")
+  approvalRequestsRaised   ApprovalRequest[]      @relation("ApprovalRequestRaisedBy")
+  approvalActions          ApprovalAction[]       @relation("ApprovalActionActor")
+  approvalActionsDelegated ApprovalAction[]       @relation("ApprovalActionDelegate")
+  delegationsFrom          ApprovalDelegation[]   @relation("ApprovalDelegationFrom")
+  delegationsTo            ApprovalDelegation[]   @relation("ApprovalDelegationTo")
+  delegationsCreated       ApprovalDelegation[]   @relation("ApprovalDelegationCreatedBy")
+
+  roleAssignments        UserRoleAssignment[] @relation("UserRoleAssignmentUser")
+  roleAssignmentsGranted UserRoleAssignment[] @relation("UserRoleAssignmentAssignedBy")
+  rolePermissionsGranted RolePermission[]     @relation("RolePermissionGrantedBy")
+
+  sessions     AuthSession[]      @relation("AuthSessionUser")
+  loginHistory AuthLoginHistory[] @relation("AuthLoginHistoryUser")
+
+  scheduleAssignmentsAssigned   ScheduleAssignment[]   @relation("ScheduleAssignmentAssignedBy")
+  clockEventsRecorded           ClockEvent[]           @relation("ClockEventRecordedBy")
+  attendanceCorrectionsRaised   AttendanceCorrection[] @relation("AttendanceCorrectionRequestedBy")
+  attendanceCorrectionsReviewed AttendanceCorrection[] @relation("AttendanceCorrectionReviewedBy")
+
+  leaveApplicationsDecided LeaveApplication[]              @relation("LeaveApplicationDecidedBy")
+  verifiedLeavePolicies    LeavePolicy[]                   @relation("LeavePolicyVerifiedBy")
+  leaveStatusActions       LeaveApplicationStatusHistory[] @relation("LeaveStatusActor")
+  leaveLedgerEntries       LeaveAccrual[]                  @relation("LeaveLedgerActor")
+  leavePoliciesCreated     LeavePolicy[]                   @relation("LeavePolicyCreatedBy")
+
+  profileChangeDecisions    ProfileChangeRequest[] @relation("ProfileChangeRequestDecidedBy")
+  documentsVerified         EmployeeDocument[]  @relation("EmployeeDocumentVerifiedBy")
+  employmentHistoryApproved EmploymentHistory[] @relation("EmploymentHistoryApprovedBy")
+  onboardingCasesOwned      OnboardingCase[]    @relation("OnboardingCaseOwner")
+  onboardingTasksAssigned   OnboardingTask[]    @relation("OnboardingTaskAssignee")
+  offboardingTasksAssigned  OffboardingTask[]   @relation("OffboardingTaskAssignee")
+  exitClearanceOwned        ExitClearanceItem[] @relation("ExitClearanceOwner")
+  transfersRequested        EmployeeTransfer[]  @relation("EmployeeTransferRequestedBy")
+  transfersApproved         EmployeeTransfer[]  @relation("EmployeeTransferApprovedBy")
+
+  @@index([isActive, lastLoginAt(sort: Desc)])
+  @@map("auth_user")
+}
+
+/// Named bundle of permissions.
+model Role {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique @db.VarChar(48)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(300)
+  isSystem    Boolean  @default(false) @map("is_system")
+  /// When several roles grant the same permission the highest priority wins; a lower-priority
+  /// grant cannot broaden or override it. 100 is the baseline. Equal priorities are unresolved
+  /// (Q-11), so seeds must give distinct values to roles that can grant the same permission.
+  priority    Int      @default(100) @db.SmallInt
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rolePermissions     RolePermission[]
+  userRoleAssignments UserRoleAssignment[]
+  approvalSteps       ApprovalWorkflowStep[] @relation("ApprovalStepRole")
+
+  @@index([isActive])
+  @@map("auth_role")
+}
+
+/// Single resource.action capability.
+model Permission {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  code        String           @unique @db.VarChar(96)
+  module      ModuleCode
+  resource    String           @db.VarChar(64)
+  action      PermissionAction
+  description String?          @db.VarChar(300)
+  isSensitive Boolean          @default(false) @map("is_sensitive")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@index([resource])
+  @@map("auth_permission")
+}
+
+/// Grants a permission to a role. No updated_at: grants are deleted and re-created.
+model RolePermission {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  roleId          String   @map("role_id") @db.Uuid
+  permissionId    String   @map("permission_id") @db.Uuid
+  grantedByUserId String?  @map("granted_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedBy  User?      @relation("RolePermissionGrantedBy", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+  @@index([grantedByUserId])
+  @@map("auth_role_permission")
+}
+
+/// Grants a role to a user within one organisational scope.
+model UserRoleAssignment {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  roleId           String    @map("role_id") @db.Uuid
+  scopeType        ScopeType @map("scope_type")
+  branchId         String?   @map("branch_id") @db.Uuid
+  departmentId     String?   @map("department_id") @db.Uuid
+  locationId       String?   @map("location_id") @db.Uuid
+  effectiveFrom    DateTime  @map("effective_from") @db.Timestamptz(6)
+  effectiveTo      DateTime? @map("effective_to") @db.Timestamptz(6)
+  assignedByUserId String?   @map("assigned_by_user_id") @db.Uuid
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User        @relation("UserRoleAssignmentUser", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User?       @relation("UserRoleAssignmentAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+  branch     Branch?     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  location   Location?   @relation("UserRoleAssignmentLocation", fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([roleId])
+  @@index([departmentId])
+  @@index([branchId])
+  @@index([assignedByUserId])
+  @@index([locationId])
+  @@map("auth_user_role_assignment")
+}
+
+/// Server-side session for one login. Only the SHA-256 hash of the opaque session
+/// identifier is stored; the identifier itself never reaches the database (D-19).
+///
+/// A session is usable only while `revokedAt` is null and the current time is inside both
+/// the absolute window (`issuedAt` + 12h) and the idle window (`lastSeenAt` + 30m). Those
+/// two checks belong to the session service; no column or constraint can enforce them.
+///
+/// No `createdAt`/`updatedAt`: `issuedAt`, `lastSeenAt` and `expiresAt` already describe the
+/// row's lifecycle, matching the `auth_role_permission` precedent.
+model AuthSession {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  ipAddress    String?   @map("ip_address") @db.Inet
+  userAgent    String?   @map("user_agent") @db.VarChar(300)
+  issuedAt     DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  lastSeenAt   DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason String?   @map("revoke_reason") @db.VarChar(120)
+
+  /// Restrict: an account holding session evidence cannot be hard-deleted. Accounts are
+  /// disabled or soft-deleted instead, so authentication history stays intact.
+  user User @relation("AuthSessionUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expiresAt])
+  @@map("auth_session")
+}
+
+/// One authentication attempt, successful or not. `userId` is nullable because a failed
+/// attempt against an unknown email address must still be recorded (BR-11).
+///
+/// Login history is the security evidence trail (who tried to authenticate, from where);
+/// `core_audit_log` is the who-did-what trail. Both are written when authentication is
+/// implemented; neither replaces the other. No password, hash, token or session identifier
+/// is ever stored here.
+model AuthLoginHistory {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  userId         String?             @map("user_id") @db.Uuid
+  emailAttempted String              @map("email_attempted") @db.VarChar(160)
+  success        Boolean
+  failureReason  LoginFailureReason? @map("failure_reason")
+  ipAddress      String?             @map("ip_address") @db.Inet
+  userAgent      String?             @map("user_agent") @db.VarChar(300)
+  occurredAt     DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  /// Restrict: login evidence survives an attempt to delete the account.
+  user User? @relation("AuthLoginHistoryUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, occurredAt(sort: Desc)])
+  @@index([emailAttempted, occurredAt(sort: Desc)])
+  @@index([ipAddress])
+  @@map("auth_login_history")
+}
+
+// ===========================================================================
+// Attendance and scheduling (Milestone A7)
+//
+// Foundation tables only: shifts, weekly schedules, effective-dated assignment, the daily
+// record, immutable clock events and correction requests. The attendance policy table,
+// overtime, absence records and the leave link are deferred by the approved A7 decisions.
+//
+// `work_date` is a business date in BUSINESS_TIMEZONE, and for an overnight shift it is the
+// date the shift starts (BD-07). Local wall-clock times (`start_time`, `end_time`) are stored
+// without a zone; the service converts them with the business timezone when it derives a
+// scheduled window.
+// ===========================================================================
+
+/// Eight values. BD-02 approved seven; the leave module (LD-20) amends BD-02 with `ON_LEAVE`,
+/// which the data dictionary had already reserved for the leave module. `MISSING_PUNCH` stays
+/// distinct from `ABSENT` (BD-03): a forgotten punch is never silently absence.
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  HALF_DAY
+  WEEKLY_OFF
+  HOLIDAY
+  MISSING_PUNCH
+  ON_LEAVE
+}
+
+/// Where a record or a punch came from. A7 writes WEB (self-service), MANUAL (administrative
+/// correction) and SYSTEM (absence finalization); device and import sources arrive with the
+/// integrations that produce them.
+enum AttendanceSource {
+  WEB
+  MANUAL
+  SYSTEM
+}
+
+/// A7 supports fixed shifts with a single in and a single out (BD-06). Break punches are not
+/// recorded: the break is a property of the shift.
+enum ClockEventType {
+  CLOCK_IN
+  CLOCK_OUT
+}
+
+/// Four values, approved. There is no `APPLIED`: approval and application commit in one
+/// transaction, so `APPROVED` always means `applied_at` is populated (enforced by a CHECK).
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// A named working window. Times are local wall-clock values in BUSINESS_TIMEZONE.
+model Shift {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  code            String   @unique @db.VarChar(24)
+  name            String   @db.VarChar(80)
+  startTime       DateTime @map("start_time") @db.Time(0)
+  endTime         DateTime @map("end_time") @db.Time(0)
+  /// The window ends on the following day; `end_time` is therefore earlier than `start_time`.
+  crossesMidnight Boolean  @default(false) @map("crosses_midnight")
+  breakMinutes    Int      @default(0) @map("break_minutes") @db.SmallInt
+  graceMinutes    Int      @default(0) @map("grace_minutes") @db.SmallInt
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  scheduleDays      WorkScheduleDay[]
+  attendanceRecords AttendanceRecord[]
+
+  @@index([isActive])
+  @@map("att_shift")
+}
+
+/// A weekly pattern. Which weekdays it covers is defined by its day rows, not by a second
+/// list of off days: one source of truth cannot disagree with itself.
+model WorkSchedule {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique @db.VarChar(24)
+  name      String   @db.VarChar(80)
+  branchId  String?  @map("branch_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch      Branch?              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  days        WorkScheduleDay[]
+  assignments ScheduleAssignment[]
+
+  @@index([branchId])
+  @@map("att_work_schedule")
+}
+
+/// One weekday of a pattern. A row exists for every weekday the pattern mentions, working or
+/// not; `is_working_day` and `shift_id` must agree (CHECK).
+model WorkScheduleDay {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  workScheduleId String   @map("work_schedule_id") @db.Uuid
+  /// 1 = Monday … 7 = Sunday (ISO-8601).
+  dayOfWeek      Int      @map("day_of_week") @db.SmallInt
+  shiftId        String?  @map("shift_id") @db.Uuid
+  isWorkingDay   Boolean  @default(true) @map("is_working_day")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workSchedule WorkSchedule @relation(fields: [workScheduleId], references: [id], onDelete: Cascade)
+  shift        Shift?       @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@unique([workScheduleId, dayOfWeek])
+  @@map("att_work_schedule_day")
+}
+
+/// An employee's schedule over an effective period. Raw SQL adds a per-employee exclusion
+/// constraint so two periods cannot overlap.
+model ScheduleAssignment {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  employeeId       String    @map("employee_id") @db.Uuid
+  workScheduleId   String    @map("work_schedule_id") @db.Uuid
+  effectiveFrom    DateTime  @map("effective_from") @db.Date
+  effectiveTo      DateTime? @map("effective_to") @db.Date
+  assignedByUserId String    @map("assigned_by_user_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee     Employee     @relation("ScheduleAssignmentEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  workSchedule WorkSchedule @relation(fields: [workScheduleId], references: [id], onDelete: Restrict)
+  assignedBy   User         @relation("ScheduleAssignmentAssignedBy", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, effectiveFrom(sort: Desc)])
+  @@index([workScheduleId])
+  @@map("att_schedule_assignment")
+}
+
+/// One row per employee per business date. Derived by the attendance service; nothing in A7
+/// writes it directly. Raw SQL adds CHECK constraints tying `status` to the punch count.
+model AttendanceRecord {
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  employeeId            String           @map("employee_id") @db.Uuid
+  workDate              DateTime         @map("work_date") @db.Date
+  shiftId               String?          @map("shift_id") @db.Uuid
+  scheduledStart        DateTime?        @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd          DateTime?        @map("scheduled_end") @db.Timestamptz(6)
+  firstClockInAt        DateTime?        @map("first_clock_in_at") @db.Timestamptz(6)
+  lastClockOutAt        DateTime?        @map("last_clock_out_at") @db.Timestamptz(6)
+  workedMinutes         Int              @default(0) @map("worked_minutes")
+  breakMinutes          Int              @default(0) @map("break_minutes")
+  lateMinutes           Int              @default(0) @map("late_minutes")
+  earlyDepartureMinutes Int              @default(0) @map("early_departure_minutes")
+  status                AttendanceStatus
+  source                AttendanceSource
+  /// Set only for `ON_LEAVE`; BR-15 is enforced by `chk_att_record_leave_link`.
+  leaveApplicationId    String?          @map("leave_application_id") @db.Uuid
+  isCorrected           Boolean          @default(false) @map("is_corrected")
+  remarks               String?          @db.VarChar(300)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee         Employee                    @relation("AttendanceRecordEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  shift            Shift?                      @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  leaveApplication LeaveApplication?           @relation("AttendanceRecordLeave", fields: [leaveApplicationId], references: [id], onDelete: Restrict)
+  clockEvents      ClockEvent[]
+  corrections      AttendanceCorrection[]
+  leaveProjections LeaveAttendanceProjection[]
+
+  @@unique([employeeId, workDate])
+  @@index([workDate, status])
+  @@index([leaveApplicationId])
+  @@map("att_attendance_record")
+}
+
+/// The raw punch. Immutable: raw SQL installs a trigger that rejects UPDATE and DELETE, so
+/// the evidence behind a record cannot be rewritten (BD-13).
+/// What a leave approval replaced on one attendance day (LM-R3 §6.3).
+///
+/// Leave projects `ON_LEAVE` onto a real attendance day. Without this journal a cancellation could
+/// only delete the row, which loses the day's previous status. `createdByLeave` says whether the
+/// bridge created the row (nothing to restore, so release deletes it) or converted one (release puts
+/// the recorded status back). It is written in the same transaction as the projection itself.
+model LeaveAttendanceProjection {
+  id                         String            @id @default(uuid(7)) @db.Uuid
+  attendanceRecordId         String            @map("attendance_record_id") @db.Uuid
+  leaveApplicationId         String            @map("leave_application_id") @db.Uuid
+  employeeId                 String            @map("employee_id") @db.Uuid
+  workDate                   DateTime          @map("work_date") @db.Date
+  createdByLeave             Boolean           @map("created_by_leave")
+  previousStatus             AttendanceStatus? @map("previous_status")
+  previousSource             AttendanceSource? @map("previous_source")
+  previousLeaveApplicationId String?           @map("previous_leave_application_id") @db.Uuid
+  previousFirstClockInAt     DateTime?         @map("previous_first_clock_in_at") @db.Timestamptz(6)
+  previousLastClockOutAt     DateTime?         @map("previous_last_clock_out_at") @db.Timestamptz(6)
+  releasedAt                 DateTime?         @map("released_at") @db.Timestamptz(6)
+  createdAt                  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Restrict)
+  employee         Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([attendanceRecordId, leaveApplicationId])
+  @@index([leaveApplicationId])
+  @@index([employeeId, workDate])
+  @@map("leave_attendance_projection")
+}
+
+model ClockEvent {
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  employeeId         String           @map("employee_id") @db.Uuid
+  eventType          ClockEventType   @map("event_type")
+  occurredAt         DateTime         @map("occurred_at") @db.Timestamptz(6)
+  source             AttendanceSource
+  attendanceRecordId String?          @map("attendance_record_id") @db.Uuid
+  isManual           Boolean          @default(false) @map("is_manual")
+  recordedByUserId   String?          @map("recorded_by_user_id") @db.Uuid
+  ipAddress          String?          @map("ip_address") @db.Inet
+  /// No `updated_at`: the row never changes after it is written.
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee         Employee          @relation("ClockEventEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  attendanceRecord AttendanceRecord? @relation(fields: [attendanceRecordId], references: [id], onDelete: Restrict)
+  recordedBy       User?             @relation("ClockEventRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, eventType, occurredAt])
+  @@index([employeeId, occurredAt(sort: Desc)])
+  @@index([occurredAt])
+  @@map("att_clock_event")
+}
+
+/// A request to change a record, and its decision. Approval applies the change in the same
+/// transaction; CHECK constraints make `APPROVED` imply `applied_at` and `REVIEWED` imply a
+/// reviewer. An administrative direct edit is written already `APPROVED` (BD-11).
+model AttendanceCorrection {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  attendanceRecordId String            @map("attendance_record_id") @db.Uuid
+  requestedByUserId  String            @map("requested_by_user_id") @db.Uuid
+  requestedClockIn   DateTime?         @map("requested_clock_in") @db.Timestamptz(6)
+  requestedClockOut  DateTime?         @map("requested_clock_out") @db.Timestamptz(6)
+  requestedStatus    AttendanceStatus? @map("requested_status")
+  reason             String            @db.VarChar(500)
+  status             CorrectionStatus  @default(PENDING)
+  reviewedByUserId   String?           @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt         DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  reviewComment      String?           @map("review_comment") @db.VarChar(300)
+  appliedAt          DateTime?         @map("applied_at") @db.Timestamptz(6)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Restrict)
+  requestedBy      User             @relation("AttendanceCorrectionRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy       User?            @relation("AttendanceCorrectionReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([attendanceRecordId])
+  @@map("att_attendance_correction")
+}
+
+// ===========================================================================
+// Leave management (`leave_`) — LM-2
+//
+// Design basis: DATABASE_SCHEMA_DESIGN.md Part 6, BR-18…BR-22, D-12 (amended by LD-05) and the
+// approved LM-1 package. The ledger is authoritative; `leave_balance` is a rebuildable cache
+// whose `pending_days` and `used_days` are recomputed from applications.
+// ===========================================================================
+
+/// Seven values from the data dictionary. `PENDING_APPROVAL` means an approval request is open.
+enum LeaveApplicationStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+  WITHDRAWN
+}
+
+/// `NONE` is a policy that carries no balance (for example UNPAID).
+enum AccrualFrequency {
+  NONE
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+/// Half-day granularity, approved in the data dictionary.
+enum DayPortion {
+  FULL
+  HALF_AM
+  HALF_PM
+}
+
+/// LD-03/LD-04 require both units: company policies often count working days, some statutory
+/// grants are stated in calendar days. The policy decides and the application snapshots it.
+enum LeaveEntitlementUnit {
+  WORKING_DAY
+  CALENDAR_DAY
+}
+
+/// LD-05 amends D-12: one immutable ledger with typed entries. There is no negative-balance entry
+/// type; a corrective entry is an ADJUSTMENT with a negative `days` value and a reason.
+enum LeaveLedgerEntryType {
+  ACCRUAL
+  OPENING
+  CARRY_FORWARD
+  EXPIRY
+  ADJUSTMENT
+}
+
+/// Establishment scope for a policy set (LD-26 seeds `OFFICE_DEFAULT` and `FACTORY_DEFAULT`).
+enum EstablishmentType {
+  OFFICE
+  FACTORY
+}
+
+/// Statutory amounts are configuration. Until counsel confirms a figure the policy says so, and
+/// nothing in the API presents the number as compliance (`PENDING_VERIFICATION`).
+///
+/// `UNDER_REVIEW` and `NOT_APPLICABLE` both carry no figure and differ in what is *known*: the first
+/// means applicability has not been determined, the second that an assessment found no floor. A
+/// missing obligation may not be inferred from a missing assessment (LM-R5-A).
+enum LegalVerificationStatus {
+  UNDER_REVIEW
+  PENDING_VERIFICATION
+  VERIFIED
+  NOT_APPLICABLE
+}
+
+/// Category of leave. A type is configuration: HR adds a type as a row, not a deployment.
+model LeaveType {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  code               String   @unique @db.VarChar(24)
+  name               String   @db.VarChar(80)
+  isPaid             Boolean  @map("is_paid")
+  requiresDocument   Boolean  @default(false) @map("requires_document")
+  requiresApproval   Boolean  @default(true) @map("requires_approval")
+  allowHalfDay       Boolean  @default(false) @map("allow_half_day")
+  genderRestriction  Gender?  @map("gender_restriction")
+  maxConsecutiveDays Int?     @map("max_consecutive_days") @db.SmallInt
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  policies     LeavePolicy[]
+  balances     LeaveBalance[]
+  accruals     LeaveAccrual[]
+  applications LeaveApplication[]
+
+  @@index([isActive])
+  @@map("leave_type")
+}
+
+/// Effective-dated policy version. A change inserts a new version and closes the old row (D-07),
+/// so a historical application keeps pointing at the version it was decided under. Three tiers
+/// stay apart: `statutoryMinimumDays` (nullable, verified or not), the company grant
+/// `annualEntitlementDays`, and administrative limits such as carry-forward.
+model LeavePolicy {
+  id                        String                  @id @default(uuid(7)) @db.Uuid
+  code                      String                  @db.VarChar(32)
+  name                      String                  @db.VarChar(120)
+  version                   Int                     @default(1) @db.SmallInt
+  leaveTypeId               String                  @map("leave_type_id") @db.Uuid
+  establishmentType         EstablishmentType?      @map("establishment_type")
+  branchId                  String?                 @map("branch_id") @db.Uuid
+  departmentId              String?                 @map("department_id") @db.Uuid
+  employmentTypeId          String?                 @map("employment_type_id") @db.Uuid
+  entitlementUnit           LeaveEntitlementUnit    @map("entitlement_unit")
+  /// The company grant for a full period year, in `entitlement_unit`.
+  annualEntitlementDays     Decimal                 @map("annual_entitlement_days") @db.Decimal(6, 2)
+  /// Statutory floor when one has been identified. Null means "not established", not "zero".
+  statutoryMinimumDays      Decimal?                @map("statutory_minimum_days") @db.Decimal(6, 2)
+  /// The default is `UNDER_REVIEW`, the state that asserts nothing: `PENDING_VERIFICATION` requires a
+  /// positive figure (`chk_leave_policy_pending_has_figure`), so it cannot be the value an insert
+  /// falls back on when it names no figure.
+  legalVerificationStatus   LegalVerificationStatus @default(UNDER_REVIEW) @map("legal_verification_status")
+  /// Evidence behind `VERIFIED`: a policy cannot claim a verified floor without these three.
+  legalVerifiedAt           DateTime?               @map("legal_verified_at") @db.Timestamptz(6)
+  legalVerifiedByUserId     String?                 @map("legal_verified_by_user_id") @db.Uuid
+  /// The document examined. It survives a withdrawal of the verification, so a demoted claim still
+  /// names what it was based on (migration 20261224090100).
+  legalReference            String?                 @map("legal_reference") @db.VarChar(120)
+  statutoryNote             String?                 @map("statutory_note") @db.VarChar(300)
+  accrualFrequency          AccrualFrequency        @map("accrual_frequency")
+  accrualAmount             Decimal                 @default(0) @map("accrual_amount") @db.Decimal(5, 2)
+  maxBalanceDays            Decimal?                @map("max_balance_days") @db.Decimal(6, 2)
+  carryForwardLimitDays     Decimal?                @map("carry_forward_limit_days") @db.Decimal(6, 2)
+  carryForwardExpiryMonths  Int?                    @map("carry_forward_expiry_months") @db.SmallInt
+  minServiceDays            Int                     @default(0) @map("min_service_days")
+  /// Probation gate (LD-07): the employee must be confirmed before this type is available.
+  requiresConfirmation      Boolean                 @default(false) @map("requires_confirmation")
+  noticeDays                Int                     @default(0) @map("notice_days") @db.SmallInt
+  maxDaysPerRequest         Decimal?                @map("max_days_per_request") @db.Decimal(5, 2)
+  allowHalfDay              Boolean                 @default(false) @map("allow_half_day")
+  requiresDocument          Boolean                 @default(false) @map("requires_document")
+  documentRequiredAfterDays Int?                    @map("document_required_after_days") @db.SmallInt
+  effectiveFrom             DateTime                @map("effective_from") @db.Date
+  effectiveTo               DateTime?               @map("effective_to") @db.Date
+  isActive                  Boolean                 @default(true) @map("is_active")
+  createdByUserId           String?                 @map("created_by_user_id") @db.Uuid
+  createdAt                 DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  leaveType       LeaveType       @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  branch          Branch?         @relation("LeavePolicyBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department      Department?     @relation("LeavePolicyDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  employmentType  EmploymentType? @relation("LeavePolicyEmploymentType", fields: [employmentTypeId], references: [id], onDelete: Restrict)
+  createdBy       User?           @relation("LeavePolicyCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  legalVerifiedBy User?           @relation("LeavePolicyVerifiedBy", fields: [legalVerifiedByUserId], references: [id], onDelete: SetNull)
+
+  employeeAssignments EmployeeLeavePolicy[]
+  applications        LeaveApplication[]
+
+  @@unique([code, version])
+  @@index([leaveTypeId])
+  @@index([branchId, departmentId, effectiveFrom(sort: Desc)])
+  @@index([establishmentType, effectiveFrom(sort: Desc)])
+  @@map("leave_policy")
+}
+
+/// Explicit per-employee override that beats scope-based resolution.
+model EmployeeLeavePolicy {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  leavePolicyId  String    @map("leave_policy_id") @db.Uuid
+  effectiveFrom  DateTime  @map("effective_from") @db.Date
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  overrideReason String?   @map("override_reason") @db.VarChar(300)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee    Employee    @relation("EmployeeLeavePolicyEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  leavePolicy LeavePolicy @relation(fields: [leavePolicyId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, leavePolicyId, effectiveFrom])
+  @@index([employeeId, effectiveFrom(sort: Desc)])
+  @@map("leave_employee_policy")
+}
+
+/// Balance cache (D-12). Available days are computed, never stored:
+/// entitled + accrued + carried forward + adjusted − used − pending.
+model LeaveBalance {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  employeeId         String    @map("employee_id") @db.Uuid
+  leaveTypeId        String    @map("leave_type_id") @db.Uuid
+  periodYear         Int       @map("period_year") @db.SmallInt
+  entitledDays       Decimal   @default(0) @map("entitled_days") @db.Decimal(6, 2)
+  accruedDays        Decimal   @default(0) @map("accrued_days") @db.Decimal(6, 2)
+  carriedForwardDays Decimal   @default(0) @map("carried_forward_days") @db.Decimal(6, 2)
+  usedDays           Decimal   @default(0) @map("used_days") @db.Decimal(6, 2)
+  pendingDays        Decimal   @default(0) @map("pending_days") @db.Decimal(6, 2)
+  adjustedDays       Decimal   @default(0) @map("adjusted_days") @db.Decimal(6, 2)
+  lastRecalculatedAt DateTime? @map("last_recalculated_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee  Employee       @relation("LeaveBalanceEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType LeaveType      @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  accruals  LeaveAccrual[]
+
+  @@unique([employeeId, leaveTypeId, periodYear])
+  @@index([leaveTypeId, periodYear])
+  @@map("leave_balance")
+}
+
+/// Immutable ledger (D-12 as amended by LD-05). `period_month` is 0 for year-level entries so the
+/// six-column unique key is enforceable: PostgreSQL treats NULLs as distinct, so a nullable month
+/// would let an opening balance be imported twice.
+model LeaveAccrual {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  employeeId  String               @map("employee_id") @db.Uuid
+  leaveTypeId String               @map("leave_type_id") @db.Uuid
+  periodYear  Int                  @map("period_year") @db.SmallInt
+  periodMonth Int                  @default(0) @map("period_month") @db.SmallInt
+  entryType   LeaveLedgerEntryType @map("entry_type")
+  /// Deterministic idempotency key, for example `2026-03` or `OPENING-2026`.
+  sourceKey   String               @map("source_key") @db.VarChar(64)
+  /// Signed: accrual, opening and carry-forward positive; expiry and a corrective adjustment negative.
+  days        Decimal              @db.Decimal(6, 2)
+  balanceId   String?              @map("balance_id") @db.Uuid
+  note        String?              @db.VarChar(300)
+  actorUserId String?              @map("actor_user_id") @db.Uuid
+  occurredAt  DateTime             @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee  Employee      @relation("LeaveAccrualEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType LeaveType     @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  balance   LeaveBalance? @relation(fields: [balanceId], references: [id], onDelete: Restrict)
+  actor     User?         @relation("LeaveLedgerActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, leaveTypeId, periodYear, periodMonth, entryType, sourceKey])
+  @@index([employeeId, periodYear(sort: Desc)])
+  @@index([leaveTypeId, periodYear, periodMonth])
+  @@map("leave_accrual")
+}
+
+/// A leave request. `approval_request_id` is the D-05 link: the approval request itself has no FK
+/// to this row, so this FK is what makes the pair traceable.
+model LeaveApplication {
+  id                   String                 @id @default(uuid(7)) @db.Uuid
+  applicationNumber    String                 @unique @map("application_number") @db.VarChar(24)
+  employeeId           String                 @map("employee_id") @db.Uuid
+  leaveTypeId          String                 @map("leave_type_id") @db.Uuid
+  leavePolicyId        String?                @map("leave_policy_id") @db.Uuid
+  startDate            DateTime               @map("start_date") @db.Date
+  endDate              DateTime               @map("end_date") @db.Date
+  totalDays            Decimal                @map("total_days") @db.Decimal(5, 2)
+  entitlementUnit      LeaveEntitlementUnit   @map("entitlement_unit")
+  isRetrospective      Boolean                @default(false) @map("is_retrospective")
+  reason               String                 @db.VarChar(500)
+  contactDuringLeave   String?                @map("contact_during_leave") @db.VarChar(120)
+  handoverToEmployeeId String?                @map("handover_to_employee_id") @db.Uuid
+  status               LeaveApplicationStatus @default(DRAFT)
+  approvalRequestId    String?                @map("approval_request_id") @db.Uuid
+  /// LD-31: the single canonical document reference; leave does not use `core_attachment_link`.
+  documentAttachmentId String?                @map("document_attachment_id") @db.Uuid
+  submittedAt          DateTime?              @map("submitted_at") @db.Timestamptz(6)
+  decidedAt            DateTime?              @map("decided_at") @db.Timestamptz(6)
+  decidedByUserId      String?                @map("decided_by_user_id") @db.Uuid
+  decisionComment      String?                @map("decision_comment") @db.VarChar(500)
+  withdrawnAt          DateTime?              @map("withdrawn_at") @db.Timestamptz(6)
+  cancelledAt          DateTime?              @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason   String?                @map("cancellation_reason") @db.VarChar(500)
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee           Employee         @relation("LeaveApplicationEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType          LeaveType        @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  leavePolicy        LeavePolicy?     @relation(fields: [leavePolicyId], references: [id], onDelete: Restrict)
+  handoverTo         Employee?        @relation("LeaveApplicationHandover", fields: [handoverToEmployeeId], references: [id], onDelete: SetNull)
+  approvalRequest    ApprovalRequest? @relation(fields: [approvalRequestId], references: [id], onDelete: Restrict)
+  documentAttachment Attachment?      @relation("LeaveApplicationDocument", fields: [documentAttachmentId], references: [id], onDelete: Restrict)
+  decidedBy          User?            @relation("LeaveApplicationDecidedBy", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+
+  days                  LeaveApplicationDay[]
+  statusHistory         LeaveApplicationStatusHistory[]
+  attendanceRecords     AttendanceRecord[]              @relation("AttendanceRecordLeave")
+  attendanceProjections LeaveAttendanceProjection[]
+  cancellationRequests  LeaveCancellationRequest[]      @relation("LeaveCancellationRequestApplication")
+
+  @@index([employeeId, startDate(sort: Desc)])
+  @@index([status, startDate])
+  /// The approver queue pages by (status, submittedAt, id); the composite index makes the keyset
+  /// range a scan of one contiguous slice instead of a sort of every pending row.
+  @@index([status, submittedAt, id])
+  @@index([leaveTypeId, startDate])
+  @@index([approvalRequestId])
+  @@map("leave_application")
+}
+
+/// One day (or half day) of an application. Only working dates are stored; `is_working_day` is a
+/// snapshot (LD-30) so a later schedule change cannot rewrite a historical duration.
+model LeaveApplicationDay {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  leaveApplicationId String     @map("leave_application_id") @db.Uuid
+  leaveDate          DateTime   @map("leave_date") @db.Date
+  dayPortion         DayPortion @map("day_portion")
+  days               Decimal    @db.Decimal(3, 2)
+  isWorkingDay       Boolean    @default(true) @map("is_working_day")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Cascade)
+
+  @@unique([leaveApplicationId, leaveDate])
+  @@index([leaveDate])
+  @@map("leave_application_day")
+}
+
+/// Status timeline. Append-only (LD-25); the audit log carries the payload, this carries order.
+model LeaveApplicationStatusHistory {
+  id                 String                  @id @default(uuid(7)) @db.Uuid
+  leaveApplicationId String                  @map("leave_application_id") @db.Uuid
+  fromStatus         LeaveApplicationStatus? @map("from_status")
+  toStatus           LeaveApplicationStatus  @map("to_status")
+  actorUserId        String?                 @map("actor_user_id") @db.Uuid
+  note               String?                 @map("note") @db.VarChar(300)
+  occurredAt         DateTime                @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  leaveApplication LeaveApplication @relation(fields: [leaveApplicationId], references: [id], onDelete: Cascade)
+  actor            User?            @relation("LeaveStatusActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([leaveApplicationId, occurredAt])
+  @@map("leave_application_status_history")
+}
+
+// ---------------------------------------------------------------------------
+// Employee self-service: profile change requests (ESS-06)
+// ---------------------------------------------------------------------------
+
+/// Status of an employee's request to change an allowlisted personal-information field.
+///
+/// Deliberately small. A request is submitted (PENDING) and then decided (APPROVED or REJECTED);
+/// there is no draft, no withdrawal and no "changes requested", because ESS-06 grants none of
+/// those and a status nothing can reach is a status a client would ask for.
+enum ProfileChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// One employee's proposed change to one allowlisted field, with the value it replaces.
+///
+/// `currentValue` is a snapshot of the field at submission time, not a second copy of the truth:
+/// approval compares it with the live row and refuses a stale request (409) instead of silently
+/// overwriting an HR correction made in the meantime. `fieldKey` is validated against a closed
+/// allowlist in `profileChange.validation.js`; no column name from the client is ever interpolated
+/// into a query.
+model ProfileChangeRequest {
+  id              String                     @id @default(uuid(7)) @db.Uuid
+  employeeId      String                     @map("employee_id") @db.Uuid
+  fieldKey        String                     @map("field_key") @db.VarChar(64)
+  currentValue    String?                    @map("current_value") @db.VarChar(300)
+  proposedValue   String                     @map("proposed_value") @db.VarChar(300)
+  reason          String                     @db.VarChar(500)
+  status          ProfileChangeRequestStatus  @default(PENDING)
+  submittedAt     DateTime                   @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  decidedAt       DateTime?                  @map("decided_at") @db.Timestamptz(6)
+  decidedByUserId String?                    @map("decided_by_user_id") @db.Uuid
+  decisionComment String?                    @map("decision_comment") @db.VarChar(500)
+  appliedAt       DateTime?                  @map("applied_at") @db.Timestamptz(6)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee  Employee @relation("ProfileChangeRequestEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  decidedBy User?    @relation("ProfileChangeRequestDecidedBy", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, submittedAt(sort: Desc)])
+  @@index([employeeId, status, submittedAt(sort: Desc)])
+  @@index([status, submittedAt(sort: Desc)])
+  @@index([decidedByUserId])
+  @@map("ess_profile_change_request")
+}
+
+enum LeaveCancellationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// An employee's request to cancel their own approved leave (ESS-09).
+///
+/// The employee never cancels the leave: the application keeps its `APPROVED` status until an
+/// authorised reviewer approves this row, and only then does the existing cancellation path run.
+/// That indirection is the whole point — a cancellation inside the notice period is an HR decision,
+/// and the reviewer needs a record to decide on.
+///
+/// `reason` is mandatory on the row, not only in the request body, so the reviewer always sees why
+/// the employee asked. The partial unique index in the migration (`status = 'PENDING'` per
+/// application) is what stops two live requests existing for one leave, which in turn is what lets
+/// an approval rely on "the pending request for this application" being unique.
+model LeaveCancellationRequest {
+  id                String                        @id @default(uuid(7)) @db.Uuid
+  leaveApplicationId String                       @map("leave_application_id") @db.Uuid
+  employeeId        String                        @map("employee_id") @db.Uuid
+  reason            String                        @db.VarChar(500)
+  status            LeaveCancellationRequestStatus @default(PENDING)
+  requestedByUserId String                        @map("requested_by_user_id") @db.Uuid
+  submittedAt       DateTime                      @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  decidedAt         DateTime?                     @map("decided_at") @db.Timestamptz(6)
+  decidedByUserId   String?                       @map("decided_by_user_id") @db.Uuid
+  decisionComment   String?                       @map("decision_comment") @db.VarChar(500)
+  withdrawnAt       DateTime?                     @map("withdrawn_at") @db.Timestamptz(6)
+  createdAt         DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  leaveApplication LeaveApplication @relation("LeaveCancellationRequestApplication", fields: [leaveApplicationId], references: [id], onDelete: Restrict)
+  employee         Employee         @relation("LeaveCancellationRequestEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  requestedBy      User             @relation("LeaveCancellationRequestRaisedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  decidedBy        User?            @relation("LeaveCancellationRequestDecidedBy", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, submittedAt(sort: Desc)])
+  @@index([leaveApplicationId])
+  @@index([status, submittedAt(sort: Desc)])
+  @@index([decidedByUserId])
+  @@map("ess_leave_cancellation_request")
+}

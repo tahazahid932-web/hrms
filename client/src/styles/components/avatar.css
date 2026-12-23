@@ -1,0 +1,39 @@
+/* Initials in a circle. No photo support: the API has no avatar endpoint. */
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  font-weight: var(--sw-weight-bold);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.avatar--sm {
+  width: 28px;
+  height: 28px;
+  font-size: 10.5px;
+}
+
+.avatar--md {
+  width: 34px;
+  height: 34px;
+  font-size: var(--sw-text-xs);
+}
+
+.avatar--lg {
+  width: 44px;
+  height: 44px;
+  font-size: var(--sw-text-base);
+}
+
+.avatar--accent {
+  background: var(--sw-accent-soft);
+  color: var(--sw-accent-strong);
+}
+
+.avatar--neutral {
+  background: var(--sw-neutral-soft);
+  color: var(--sw-neutral);
+}

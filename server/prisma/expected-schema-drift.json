@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "description": "Differences that `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma` reports against a database built from prisma/migrations. Each entry is an accepted difference: the database definition is authoritative and the Prisma schema cannot express it, or the difference is an identifier-truncation artefact. Anything not listed here is drift and fails `npm run check:drift`.",
+  "baselineMeasuredAgainst": "PostgreSQL 17.12, 15 migrations (20261221120000_init ... 20261225090000_audit_log_truncate_guard), systems_workforce_test 2026-12-23",
+  "acceptedDifferenceCount": 6,
+  "entries": [
+    {
+      "key": "drop-index:ix_core_audit_log_occurred_at_brin",
+      "reason": "BRIN index on core_audit_log.occurred_at, created with raw SQL because Prisma's schema language has no index-method attribute. It is the only index on a time-ordered, append-only table and must not be replaced by a default btree index.",
+      "authoritativeSource": "prisma/migrations/20261221120000_init/migration.sql:1602-1604",
+      "consequenceIfLost": "Dropping it makes range scans over the audit trail fall back to a sequential scan (or a much larger btree index) as the table grows."
+    },
+    {
+      "key": "drop-column-default:core_audit_log.changed_fields",
+      "reason": "DEFAULT '{}' on core_audit_log.changed_fields, set with raw SQL because Prisma cannot declare a default on a scalar list. Combined with NOT NULL it enforces the rule that an event with no field-level change stores an empty array, never NULL.",
+      "authoritativeSource": "prisma/migrations/20261221120000_init/migration.sql:1606-1612",
+      "consequenceIfLost": "A direct INSERT that omits changed_fields would fail its NOT NULL constraint instead of defaulting to an empty array."
+    },
+    {
+      "key": "rename-index:leave_accrual_employee_id_leave_type_id_period_year_period_mo_k->leave_accrual_employee_id_leave_type_id_period_year_period__key",
+      "reason": "Identifier truncation the two tools resolve differently. The migration names the index in full; PostgreSQL truncates it to 63 bytes (..._mo_k). Prisma derives its own truncation (..._period__key) and therefore reports a rename. The database name is authoritative: the index is the unique key it was created to be.",
+      "authoritativeSource": "prisma/migrations/20261222210000_leave_foundation/migration.sql:232",
+      "consequenceIfLost": "Only the name would change; applying the rename would rewrite a live index for no behavioural gain."
+    },
+    {
+      "key": "rename-index:leave_application_status_history_leave_application_id_occurre_i->leave_application_status_history_leave_application_id_occur_idx",
+      "reason": "Identifier truncation, as above. The database name (..._occurre_i) is what PostgreSQL's 63-byte limit produced from the name the migration declares; Prisma's truncation (..._occur_idx) differs.",
+      "authoritativeSource": "prisma/migrations/20261222210000_leave_foundation/migration.sql:262",
+      "consequenceIfLost": "Only the name would change; the index itself is unaffected."
+    },
+    {
+      "key": "rename-index:leave_attendance_projection_attendance_record_id_leave_applicat->leave_attendance_projection_attendance_record_id_leave_appl_key",
+      "reason": "Identifier truncation, as above. The migration declares the unique index in full and PostgreSQL truncates it at 63 bytes (..._leave_applicat).",
+      "authoritativeSource": "prisma/migrations/20261223120000_leave_remediation/migration.sql:84",
+      "consequenceIfLost": "Only the name would change; the uniqueness guarantee on the attendance projection is unchanged."
+    },
+    {
+      "key": "rename-index:leave_employee_policy_employee_id_leave_policy_id_effective_f_k->leave_employee_policy_employee_id_leave_policy_id_effective_key",
+      "reason": "Identifier truncation, as above. The migration declares the unique index in full and PostgreSQL truncates it at 63 bytes (..._effective_f_k).",
+      "authoritativeSource": "prisma/migrations/20261222210000_leave_foundation/migration.sql:220",
+      "consequenceIfLost": "Only the name would change; the one-policy-per-employee-per-period guarantee is unchanged."
+    }
+  ]
+}

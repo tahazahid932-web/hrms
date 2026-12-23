@@ -1,0 +1,70 @@
+/* Colour tokens.
+   One palette for the whole product: surfaces, text, brand, status. Every value here is a
+   semantic name, never a description of a component, so a module that needs a shade chooses an
+   existing role instead of inventing one. Status families carry a -soft background and a -border
+   so a pill, a notice and a banner agree without per-module colour choices. */
+:root {
+  /* Surfaces */
+  --sw-bg: #f4f6fa;
+  --sw-surface: #ffffff;
+  --sw-surface-muted: #f7f9fc;
+  --sw-surface-raised: #ffffff;
+  --sw-surface-sunken: #eef1f7;
+  --sw-surface-overlay: rgba(16, 24, 40, 0.45);
+
+  /* Borders */
+  --sw-border: #e3e8ef;
+  --sw-border-strong: #cfd6e4;
+  --sw-border-focus: #2f6fed;
+
+  /* Text */
+  --sw-text: #101828;
+  --sw-text-muted: #5b6577;
+  --sw-text-subtle: #8a94a6;
+  --sw-text-inverse: #ffffff;
+
+  /* Brand */
+  --sw-accent: #2f6fed;
+  --sw-accent-strong: #1f57c9;
+  --sw-accent-soft: #eaf1ff;
+  --sw-accent-contrast: #ffffff;
+
+  /* Status: success */
+  --sw-success: #067647;
+  --sw-success-soft: #ecfdf3;
+  --sw-success-border: #abefc6;
+
+  /* Status: warning / attention */
+  --sw-warning: #b54708;
+  --sw-warning-soft: #fffaeb;
+  --sw-warning-border: #fedf89;
+
+  /* Status: danger / failure */
+  --sw-danger: #b42318;
+  --sw-danger-soft: #fef3f2;
+  --sw-danger-border: #fecdca;
+
+  /* Status: information */
+  --sw-info: #175cd3;
+  --sw-info-soft: #eff8ff;
+  --sw-info-border: #b2ddff;
+
+  /* Status: neutral / closed */
+  --sw-neutral: #475467;
+  --sw-neutral-soft: #f2f4f7;
+  --sw-neutral-border: #e4e7ec;
+
+  /* Sidebar */
+  --sw-sidebar-top: #101828;
+  --sw-sidebar-bottom: #0c1424;
+  --sw-sidebar-text: #c6cfdd;
+  --sw-sidebar-text-muted: #8592a6;
+  --sw-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --sw-sidebar-active: rgba(47, 111, 237, 0.22);
+  --sw-sidebar-divider: rgba(255, 255, 255, 0.08);
+
+  /* Focus */
+  --sw-focus-ring: 0 0 0 3px rgba(47, 111, 237, 0.35);
+
+  color-scheme: light;
+}
