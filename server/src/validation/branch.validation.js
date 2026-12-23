@@ -1,7 +1,7 @@
-import { BranchType } from '@prisma/client'
+import { BRANCH_TYPES as BRANCH_TYPE_VALUES } from '../domain/enums.js'
 import { validatePayload } from './common.js'
 
-export const BRANCH_TYPES = Object.values(BranchType)
+export const BRANCH_TYPES = [...BRANCH_TYPE_VALUES]
 
 export const BRANCH_CREATE_RULES = {
   organizationId: { type: 'uuid', required: true },

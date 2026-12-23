@@ -1,7 +1,10 @@
 import { CAPABILITY_STATUS, can } from './capabilities.js'
+import { resolveDashboard } from './dashboards.js'
 import { PERMISSIONS } from '../auth/permissions.js'
+import { DASHBOARD_ROUTES } from '../modules/dashboard/paths.js'
 import { ESS_ROUTES } from '../ess/paths.js'
 import { ATTENDANCE_ROUTES } from '../modules/attendance/paths.js'
+import { PEOPLE_ROUTES } from '../modules/people/paths.js'
 import { SCHEDULE_ROUTES } from '../modules/schedule/paths.js'
 
 /**
@@ -48,14 +51,17 @@ export const NAV_GROUPS = Object.freeze([
     label: 'Overview',
     requiresEmployeeRecord: false,
     items: [
+      // The path below is the neutral one, because this registry entry is resolved per session:
+      // `resolveNavigation` points it at the dashboard the signed-in account actually owns. The
+      // static value is what keeps the registry honest on its own — every ready entry has a path.
       {
         id: 'dashboard',
         label: 'Dashboard',
         icon: 'dashboard',
-        path: '/admin/dashboard',
+        path: DASHBOARD_ROUTES.NEUTRAL,
         permission: null,
         state: ITEM_STATE.READY,
-        description: 'What needs your attention, and the areas your account can reach.',
+        description: 'The dashboard that belongs to your role.',
       },
     ],
   },
@@ -174,19 +180,10 @@ export const NAV_GROUPS = Object.freeze([
         id: 'profile-changes',
         label: 'Profile changes',
         icon: 'performance',
-        path: '/people/profile-changes',
+        path: PEOPLE_ROUTES.PROFILE_CHANGES,
         permission: PERMISSIONS.EMPLOYEE.UPDATE,
-        state: ITEM_STATE.PLANNED,
-        description: 'Review the changes employees have asked for.',
-      },
-      {
-        id: 'cancellations',
-        label: 'Leave cancellations',
-        icon: 'grievances',
-        path: '/leave/cancellations',
-        permission: PERMISSIONS.LEAVE.UPDATE,
-        state: ITEM_STATE.PLANNED,
-        description: 'Decide requests to cancel an approved leave.',
+        state: ITEM_STATE.READY,
+        description: 'Review the changes employees have asked for on their own record.',
       },
     ],
   },
@@ -332,7 +329,7 @@ export const NAV_GROUPS = Object.freeze([
         icon: 'leave',
         path: '/leave/requests',
         permission: PERMISSIONS.LEAVE.READ,
-        state: ITEM_STATE.PLANNED,
+        state: ITEM_STATE.READY,
         description: 'Every leave application in your scope.',
       },
       {
@@ -341,8 +338,20 @@ export const NAV_GROUPS = Object.freeze([
         icon: 'performance',
         path: '/leave/queue',
         permission: PERMISSIONS.LEAVE.APPROVE,
-        state: ITEM_STATE.PLANNED,
+        state: ITEM_STATE.READY,
         description: 'Decide the leave applications waiting on you.',
+      },
+      // Gated on `leave.update`, the same grant the direct administrative cancellation needs and a
+      // different one from `leave.approve`: a department manager approves leave and still cannot
+      // decide a cancellation, so the entry must not ride on the approval permission.
+      {
+        id: 'leave-cancellations',
+        label: 'Cancellations',
+        icon: 'grievances',
+        path: '/leave/cancellations',
+        permission: PERMISSIONS.LEAVE.UPDATE,
+        state: ITEM_STATE.READY,
+        description: 'Decide the employees’ requests to cancel an approved leave.',
       },
       {
         id: 'leave-balances',
@@ -350,17 +359,38 @@ export const NAV_GROUPS = Object.freeze([
         icon: 'payroll',
         path: '/leave/balances',
         permission: PERMISSIONS.LEAVE.BALANCE_READ,
-        state: ITEM_STATE.PLANNED,
+        state: ITEM_STATE.READY,
         description: 'Entitlement, taken and available days per employee.',
       },
+      // Gated on `leave.read` rather than `leave_type.update`: the catalogue is readable by anyone
+      // who may read leave, and the screen itself decides which write buttons to draw. A nav entry
+      // that hid the types from a reader would hide the explanation of what they are reading.
       {
         id: 'leave-configuration',
         label: 'Types and policies',
         icon: 'reports',
         path: '/leave/types',
-        permission: PERMISSIONS.LEAVE.TYPE_UPDATE,
-        state: ITEM_STATE.PLANNED,
+        permission: PERMISSIONS.LEAVE.READ,
+        state: ITEM_STATE.READY,
         description: 'Leave types, policies and accrual rules.',
+      },
+      {
+        id: 'leave-reports',
+        label: 'Reports',
+        icon: 'reports',
+        path: '/leave/reports',
+        permission: PERMISSIONS.LEAVE.READ,
+        state: ITEM_STATE.READY,
+        description: 'Approved leave, absence by type, payroll inputs and liability, in days.',
+      },
+      {
+        id: 'leave-accrual',
+        label: 'Accrual runs',
+        icon: 'attendance',
+        path: '/leave/accrual',
+        permission: PERMISSIONS.LEAVE.ACCRUAL_EXECUTE,
+        state: ITEM_STATE.READY,
+        description: 'Accrue, carry forward, lapse and rebuild, then reconcile the ledger.',
       },
     ],
   },
@@ -384,33 +414,97 @@ export function isItemActive(pathname, item) {
 }
 
 /**
+ * Which groups a role sees first.
+ *
+ * The sidebar keeps every destination it always had; what changes is the order a role reads them in,
+ * so the areas a job actually uses sit at the top. The registry stays one list — a role that is not
+ * named here gets the registry's own order, and a group missing from a list keeps its relative place
+ * after the emphasised ones.
+ *
+ * Only `overview` and `workspace` are pinned: an account's own home and its self-service pages come
+ * before anything it administers, whatever the role.
+ */
+export const NAV_EMPHASIS = Object.freeze({
+  SYSTEM_ADMIN: Object.freeze(['organisation', 'people', 'time', 'leave']),
+  HR_ADMIN: Object.freeze(['people', 'leave', 'organisation', 'time']),
+  HR_MANAGER: Object.freeze(['people', 'leave', 'time', 'organisation']),
+  OPERATIONS_MANAGER: Object.freeze(['time', 'organisation', 'leave', 'people']),
+  DEPARTMENT_MANAGER: Object.freeze(['people', 'leave', 'time', 'organisation']),
+})
+
+const PINNED_GROUPS = Object.freeze(['overview', 'workspace'])
+
+/** The group ids in the order this session reads them. */
+function groupOrder(roleCode) {
+  const emphasis = NAV_EMPHASIS[roleCode] ?? []
+  const registryOrder = NAV_GROUPS.map((group) => group.id)
+
+  return [...PINNED_GROUPS, ...emphasis, ...registryOrder.filter(
+    (id) => !PINNED_GROUPS.includes(id) && !emphasis.includes(id),
+  )]
+}
+
+/**
+ * The Overview dashboard entry for this session.
+ *
+ * Its label and description say which dashboard it opens, because the same sidebar item now leads
+ * to six different screens. An account whose home *is* employee self-service gets no entry here: the
+ * "My workspace → Overview" item already points at exactly that screen, and two links to one page
+ * under two names is a navigation that has to be re-read every time.
+ */
+function sessionDashboardItem(item, resolution) {
+  if (resolution.path === DASHBOARD_ROUTES.EMPLOYEE_SELF_SERVICE) return null
+
+  // While the session is still being read there is no destination yet. The entry is still drawn,
+  // pointing at the neutral page, because that page is the one answer that is correct either way.
+  const pending = resolution.status === 'pending'
+
+  return {
+    ...item,
+    path: typeof resolution.path === 'string' ? resolution.path : DASHBOARD_ROUTES.NEUTRAL,
+    description: pending
+      ? 'Your dashboard, as soon as the session has been read.'
+      : resolution.status === 'resolved'
+        ? 'The dashboard that belongs to your role.'
+        : 'What your account can reach, and why it has no role dashboard.',
+  }
+}
+
+/**
  * The navigation a session may see.
  *
  * @param {object} input
- * @param {{ status: string, permissions: string[] }} input.capabilities
+ * @param {{ status: string, permissions: string[], roles?: object[] }} input.capabilities
  * @param {boolean|undefined} input.hasEmployeeRecord `undefined` while the answer is unknown
  * @param {boolean} [input.includePlanned] dev-only preview of the modules still being built
  * @returns {Array<{ id: string, label: string, items: NavItem[] }>}
  */
 export function resolveNavigation({ capabilities, hasEmployeeRecord, includePlanned = false }) {
   const anonymous = capabilities?.status === CAPABILITY_STATUS.ANONYMOUS
+  const resolution = resolveDashboard({ capabilities, hasEmployeeRecord })
+  const order = groupOrder(resolution.role)
 
-  return NAV_GROUPS.map((group) => {
+  const rendered = NAV_GROUPS.map((group) => {
     if (anonymous) return { id: group.id, label: group.label, items: [] }
 
     if (group.requiresEmployeeRecord === true && hasEmployeeRecord !== true) {
       return { id: group.id, label: group.label, items: [] }
     }
 
-    const items = group.items.filter((item) => {
-      // Permission first: a dev-only preview of the registry must not draw an item the session
-      // cannot reach either, or the preview would lie about the same thing the product does not.
-      if (item.permission !== null && can(capabilities, item.permission) !== true) return false
-      return item.state === ITEM_STATE.READY || includePlanned === true
-    })
+    const items = group.items
+      .filter((item) => {
+        // Permission first: a dev-only preview of the registry must not draw an item the session
+        // cannot reach either, or the preview would lie about the same thing the product does not.
+        if (item.permission !== null && can(capabilities, item.permission) !== true) return false
+        return item.state === ITEM_STATE.READY || includePlanned === true
+      })
+      .map((item) => (item.id === 'dashboard' ? sessionDashboardItem(item, resolution) : item))
+      .filter((item) => item !== null)
 
     return { id: group.id, label: group.label, items }
   }).filter((group) => group.items.length > 0)
+
+  return rendered.sort((left, right) => order.indexOf(left.id) - order.indexOf(right.id))
 }
 
 /** Every ready item, flattened. Useful for "where can this account go" questions. */
@@ -429,18 +523,20 @@ export function plannedItems() {
 }
 
 /**
- * The first destination an account can actually use.
+ * The destination a screen links to when it does not know where the reader belongs.
  *
- * The dashboard is open to every signed-in account, so it is the fallback. This is navigation
- * convenience, not authorisation: every screen still checks authority on the server.
+ * That is the neutral route, never a role dashboard: `/dashboard` reads the session and forwards to
+ * the right screen, so a 404 page, an access-denied page or an error page can offer "go home" without
+ * knowing what a role is. This is navigation convenience, not authorisation: every screen still
+ * checks authority on the server.
  */
 export function defaultDestination() {
-  const dashboard = readyItems().find((item) => item.id === 'dashboard')
-  return dashboard?.path ?? '/'
+  return DASHBOARD_ROUTES.NEUTRAL
 }
 
 export default {
   ITEM_STATE,
+  NAV_EMPHASIS,
   NAV_GROUPS,
   allItems,
   defaultDestination,

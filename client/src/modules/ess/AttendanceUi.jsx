@@ -2,6 +2,13 @@ import { useCallback, useState } from 'react'
 import { checkIn as checkInRequest, checkOut as checkOutRequest } from '../../api/attendance.js'
 import { TODAY_STATE } from '../../ess/attendanceViewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
+import Badge from '../../components/ui/Badge.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
+import TextField from '../../components/ui/TextField.jsx'
+import FactGrid from '../../components/records/FactGrid.jsx'
+import { statusTone } from './statusTone.js'
 
 /**
  * Pieces shared by the three attendance screens.
@@ -10,22 +17,14 @@ import { useEssAction } from '../../hooks/useEssAction.js'
  * offered from the shape of today's record, and a refusal is displayed as the server worded it.
  */
 
-/** A status pill. The label comes from the view model; an unknown code is shown as it arrived. */
+/** A status badge. The label comes from the view model; an unknown code is shown as it arrived. */
 export function StatusPill({ status, label }) {
   if (label === null || label === undefined) return null
 
-  return <span className={`status-pill status-pill--${String(status ?? 'unknown').toLowerCase()}`}>{label}</span>
-}
-
-/** One label/value pair, used by the small summaries above the tables. */
-export function Fact({ label, value }) {
-  if (value === null || value === undefined || value === '') return null
-
   return (
-    <div className="att-fact">
-      <span className="att-fact__label">{label}</span>
-      <span className="att-fact__value">{value}</span>
-    </div>
+    <Badge tone={statusTone(status)} dot>
+      {label}
+    </Badge>
   )
 }
 
@@ -58,48 +57,50 @@ export function PunchPanel({ today, onDone, disabled = false }) {
   )
 
   return (
-    <div className="att-punch">
-      <div className="att-punch__actions">
-        <button
-          type="button"
-          className="ess-action ess-action--primary"
+    <div className="ess-punch">
+      <div className="ess-punch__actions">
+        <Button
+          loading={punchIn.pending}
           disabled={disabled || busy || today.canCheckIn !== true}
-          aria-busy={punchIn.pending}
           onClick={() => run(punchIn.run, 'Checked in. The time was recorded by the server.')}
         >
-          {punchIn.pending ? 'Checking in…' : 'Check in'}
-        </button>
-        <button
-          type="button"
-          className="ess-action"
+          Check in
+        </Button>
+        <Button
+          variant="secondary"
+          loading={punchOut.pending}
           disabled={disabled || busy || today.canCheckOut !== true}
-          aria-busy={punchOut.pending}
           onClick={() => run(punchOut.run, 'Checked out. The time was recorded by the server.')}
         >
-          {punchOut.pending ? 'Checking out…' : 'Check out'}
-        </button>
+          Check out
+        </Button>
       </div>
 
       {failure !== null ? (
-        <p className="att-message att-message--error" role="alert">
+        <InlineNotice tone="danger" attention>
           {failure.message}
-        </p>
+        </InlineNotice>
       ) : null}
 
       {disabled ? (
-        <p className="att-message">Your employment has ended, so attendance cannot be recorded.</p>
+        <InlineNotice tone="warning">
+          Your employment has ended, so attendance cannot be recorded.
+        </InlineNotice>
       ) : null}
     </div>
   )
 }
 
 const STATE_TONE = Object.freeze({
-  [TODAY_STATE.CHECKED_IN]: 'active',
-  [TODAY_STATE.CHECKED_OUT]: 'done',
-  [TODAY_STATE.INCOMPLETE]: 'warn',
-  [TODAY_STATE.ABSENT]: 'warn',
-  [TODAY_STATE.HOLIDAY]: 'rest',
-  [TODAY_STATE.WEEKLY_OFF]: 'rest',
+  [TODAY_STATE.CHECKED_IN]: 'info',
+  [TODAY_STATE.CHECKED_OUT]: 'success',
+  [TODAY_STATE.INCOMPLETE]: 'warning',
+  [TODAY_STATE.ABSENT]: 'danger',
+  [TODAY_STATE.HOLIDAY]: 'neutral',
+  [TODAY_STATE.WEEKLY_OFF]: 'neutral',
+  [TODAY_STATE.UNSCHEDULED]: 'neutral',
+  [TODAY_STATE.NO_PLAN]: 'neutral',
+  [TODAY_STATE.NOT_STARTED]: 'neutral',
 })
 
 /**
@@ -108,35 +109,30 @@ const STATE_TONE = Object.freeze({
  * @param {{ today: object, onDone: (message: string) => void, readOnly?: boolean, showActions?: boolean }} props
  */
 export function TodayCard({ today, onDone, readOnly = false, showActions = true }) {
+  const dateLine =
+    [today.weekday, today.date].filter((part) => part !== null).join(' · ') ||
+    'The business date is not available.'
+
+  const facts = [
+    { label: 'Check in', value: today.checkIn },
+    { label: 'Check out', value: today.checkOut },
+    { label: 'Worked', value: today.worked },
+    { label: 'Shift', value: today.shiftName },
+    { label: 'Shift window', value: today.shiftWindow },
+    { label: 'Expected', value: today.expected },
+    { label: 'Break', value: today.breakMinutes === null ? null : `${today.breakMinutes} min` },
+  ].filter((fact) => fact.value !== null && fact.value !== undefined && fact.value !== '')
+
   return (
-    <section className="panel att-today" aria-labelledby="att-today-heading">
-      <header className="att-today__header">
-        <div>
-          <h2 className="panel__title" id="att-today-heading">
-            Today
-          </h2>
-          <p className="panel__text">
-            {[today.weekday, today.date].filter((part) => part !== null).join(' · ') ||
-              'The business date is not available.'}
-          </p>
-        </div>
-        <StatusPill status={today.state} label={today.statusLabel ?? null} />
-      </header>
-
-      <p className={`att-state att-state--${STATE_TONE[today.state] ?? 'neutral'}`}>{today.message}</p>
-
-      <div className="att-facts">
-        <Fact label="Check in" value={today.checkIn} />
-        <Fact label="Check out" value={today.checkOut} />
-        <Fact label="Worked" value={today.worked} />
-        <Fact label="Shift" value={today.shiftName} />
-        <Fact label="Shift window" value={today.shiftWindow} />
-        <Fact label="Expected" value={today.expected} />
-        <Fact label="Break" value={today.breakMinutes === null ? null : `${today.breakMinutes} min`} />
-      </div>
-
+    <Card
+      title="Today"
+      description={dateLine}
+      actions={<StatusPill status={today.state} label={today.statusLabel ?? null} />}
+    >
+      <InlineNotice tone={STATE_TONE[today.state] ?? 'neutral'}>{today.message}</InlineNotice>
+      {facts.length > 0 ? <FactGrid rows={facts} columns={2} className="ess-punch__facts" /> : null}
       {showActions ? <PunchPanel today={today} onDone={onDone} disabled={readOnly} /> : null}
-    </section>
+    </Card>
   )
 }
 
@@ -150,37 +146,35 @@ export function RangeFilter({ from, to, onApply, disabled = false }) {
 
   return (
     <form
-      className="att-filter"
+      className="ess-filter"
       onSubmit={(event) => {
         event.preventDefault()
         onApply({ from: draftFrom, to: draftTo })
       }}
     >
-      <div className="att-filter__field">
-        <label htmlFor="att-from">From</label>
-        <input
-          id="att-from"
-          type="date"
-          value={draftFrom}
-          max={draftTo === '' ? undefined : draftTo}
-          onChange={(event) => setDraftFrom(event.target.value)}
-          disabled={disabled}
-        />
+      <TextField
+        label="From"
+        type="date"
+        value={draftFrom}
+        max={draftTo === '' ? undefined : draftTo}
+        onChange={(event) => setDraftFrom(event.target.value)}
+        disabled={disabled}
+        className="ess-filter__field"
+      />
+      <TextField
+        label="To"
+        type="date"
+        value={draftTo}
+        min={draftFrom === '' ? undefined : draftFrom}
+        onChange={(event) => setDraftTo(event.target.value)}
+        disabled={disabled}
+        className="ess-filter__field"
+      />
+      <div className="ess-filter__submit">
+        <Button type="submit" variant="secondary" disabled={disabled}>
+          Apply
+        </Button>
       </div>
-      <div className="att-filter__field">
-        <label htmlFor="att-to">To</label>
-        <input
-          id="att-to"
-          type="date"
-          value={draftTo}
-          min={draftFrom === '' ? undefined : draftFrom}
-          onChange={(event) => setDraftTo(event.target.value)}
-          disabled={disabled}
-        />
-      </div>
-      <button type="submit" className="ess-action" disabled={disabled}>
-        Apply
-      </button>
     </form>
   )
 }

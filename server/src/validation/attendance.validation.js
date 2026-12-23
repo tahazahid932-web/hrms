@@ -1,7 +1,7 @@
 import { ATTENDANCE_STATUS } from '../attendance/calculation.js'
 import { addDays, daysBetween, isValidIsoDate } from '../attendance/businessTime.js'
 import { ValidationError } from '../utils/AppError.js'
-import { isoDateOf } from '../utils/businessDate.js'
+import { isoDateOf } from '../utils/isoDate.js'
 import {
   isPlainObject,
   parseIdParam,

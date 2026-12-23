@@ -5,6 +5,8 @@ import { roundDays } from '../leave/leaveDays.js'
 import { leaveLedgerService } from './leaveLedger.service.js'
 import { authorizationService } from './authorization.service.js'
 import { resolveLeaveScope, scopeIncludes } from './leaveScope.js'
+import { parseIdParam } from '../validation/common.js'
+import { validateLeaveReportQuery } from '../validation/leave.validation.js'
 
 /**
  * Leave reports and the payroll boundary (LM-7, LM-9; corrected by LM-R1 §3.1/§3.4/§3.5 and
@@ -132,6 +134,10 @@ export function createLeaveReportService({
     const db = getDb()
     if (user === null || user === undefined || typeof user.userId !== 'string') throw new ForbiddenError()
 
+    // A malformed identifier reaches a uuid comparison before any scope check can refuse it, which
+    // answered `500` where every other resource answers `400`.
+    parseIdParam(employeeId, 'employeeId')
+
     const isSelf = selfEmployeeId !== null && selfEmployeeId === employeeId
 
     if (!isSelf) {
@@ -188,15 +194,16 @@ export function createLeaveReportService({
   }
 
   /** Approved leave visible to the caller, as a calendar feed. */
-  async function teamCalendar({ user, from, to }) {
+  async function teamCalendar({ user, ...query }) {
+    const { from, to, fromDate, toDate } = validateLeaveReportQuery(query)
     const db = getDb()
     const scope = await scopeOf(user, 'leave.read')
 
     const rows = await db.leaveApplication.findMany({
       where: {
         status: 'APPROVED',
-        startDate: { lte: new Date(`${to}T00:00:00.000Z`) },
-        endDate: { gte: new Date(`${from}T00:00:00.000Z`) },
+        startDate: { lte: toDate },
+        endDate: { gte: fromDate },
       },
       orderBy: { startDate: 'asc' },
       select: APPLICATION_SELECT,
@@ -220,15 +227,16 @@ export function createLeaveReportService({
    * Days come from the day rows that fall inside the period, so an application that straddles the
    * boundary contributes only the days it actually has in it.
    */
-  async function absenceSummary({ user, from, to }) {
+  async function absenceSummary({ user, ...query }) {
+    const { from, to, fromDate, toDate } = validateLeaveReportQuery(query)
     const db = getDb()
     const scope = await scopeOf(user, 'leave.read')
 
     const rows = await db.leaveApplication.findMany({
       where: {
         status: { in: ['APPROVED', 'PENDING_APPROVAL'] },
-        startDate: { lte: new Date(`${to}T00:00:00.000Z`) },
-        endDate: { gte: new Date(`${from}T00:00:00.000Z`) },
+        startDate: { lte: toDate },
+        endDate: { gte: fromDate },
       },
       select: {
         id: true,
@@ -273,7 +281,8 @@ export function createLeaveReportService({
    * split by its day rows rather than assigned wholly to its start. Only employees inside the
    * caller's scope are included, and the response says how many were filtered out.
    */
-  async function payrollInputs({ user, from, to, employeeId = null }) {
+  async function payrollInputs({ user, employeeId = null, ...query }) {
+    const { from, to, fromDate, toDate } = validateLeaveReportQuery(query)
     const db = getDb()
     const scope = await scopeOf(user, 'leave.read')
 
@@ -282,8 +291,8 @@ export function createLeaveReportService({
     const applications = await db.leaveApplication.findMany({
       where: {
         status: 'APPROVED',
-        startDate: { lte: new Date(`${to}T00:00:00.000Z`) },
-        endDate: { gte: new Date(`${from}T00:00:00.000Z`) },
+        startDate: { lte: toDate },
+        endDate: { gte: fromDate },
         ...(employeeId === null ? {} : { employeeId }),
       },
       select: { id: true, applicationNumber: true, employeeId: true, leaveTypeId: true },

@@ -1,16 +1,16 @@
-import { $Enums } from '@prisma/client'
+import { MODULE_CODES as MODULE_CODE_VALUES, PERMISSION_ACTIONS as PERMISSION_ACTION_VALUES } from '../domain/enums.js'
 
 /**
  * Catalogue validation (Milestone A4).
  *
  * The catalogue is code, so a bad entry is a defect rather than user input. It is still checked
- * before anything is written, against the enums read from the generated Prisma client, so a typo
- * fails immediately instead of creating a permission the schema would reject or a role whose
- * mapping can never match.
+ * before anything is written, against the enum catalogue in `domain/enums.js` (which a test pins
+ * to the generated Prisma client), so a typo fails immediately instead of creating a permission the
+ * schema would reject or a role whose mapping can never match.
  */
 
-const MODULE_CODES = new Set(Object.values($Enums.ModuleCode))
-const PERMISSION_ACTIONS = new Set(Object.values($Enums.PermissionAction))
+const MODULE_CODES = new Set(MODULE_CODE_VALUES)
+const PERMISSION_ACTIONS = new Set(PERMISSION_ACTION_VALUES)
 
 const CODE_PATTERN = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/
 const ROLE_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/

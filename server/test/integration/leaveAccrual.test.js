@@ -104,6 +104,19 @@ integrationTest('13. two concurrent accrual runs credit each employee once, not 
     assert.equal(result.status, 'fulfilled', `an accrual run failed: ${result.reason?.message}`)
   }
 
+  // Idempotency is not "the ledger ends up right" — it is "neither run reports a failure". Before the
+  // run took the employee row lock, the loser of this race hit the unique key, its transaction was
+  // aborted, and the employee was reported as failed while the ledger still looked correct.
+  for (const result of results) {
+    assert.deepEqual(result.value.failures, [], 'a concurrent run reported no employee as failed')
+    assert.equal(result.value.failed, 0, 'no employee failed during the race')
+  }
+  assert.equal(
+    results.reduce((total, result) => total + result.value.created, 0),
+    2,
+    'each employee is credited once across the two runs',
+  )
+
   const entries = await count(sql, 'leave_accrual', 'WHERE employee_id = $1', [graph.employeeId])
   assert.equal(entries, 1, 'accrual is idempotent per employee and period: one ledger entry')
 
@@ -144,6 +157,7 @@ integrationTest('13. two concurrent accrual runs credit each employee once, not 
     periodMonth: RUN_MONTH,
   })
   assert.equal(replay.created, 0, 'a third run finds the entries and creates nothing')
+  assert.equal(replay.failed, 0, 'the replay is a no-op, not a failure')
   assert.equal(await count(sql, 'leave_accrual'), 2, 'idempotency holds after the race')
 })
 

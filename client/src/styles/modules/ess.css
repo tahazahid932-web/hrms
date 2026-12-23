@@ -1,0 +1,350 @@
+/* Employee self-service.
+   Eleven screens that were designed before the design system existed, moved onto it. The page
+   shell, the cards, the tables, the toolbar, the fields, the badges and the state panels all come
+   from `styles/components` and the other modules — nothing here restyles a control that already
+   exists. What this module adds is the handful of shapes only self-service has: the punch pair, the
+   weekday pattern, the address and contact blocks, the approval steps, the status timeline and the
+   notification row. */
+
+/* ---------------------------------------------------------------- loading */
+
+/* The skeleton that stands in for a card while a read is in flight. */
+.ess-state {
+  padding: var(--sw-space-4);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius);
+  background: var(--sw-surface);
+}
+
+/* ---------------------------------------------------------------- badges in cells */
+
+/* A status badge and the flag beside it, stacked so a narrow column keeps both readable. */
+.ess-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sw-space-1);
+}
+
+/* ---------------------------------------------------------------- filters */
+
+/* The date range above a table, and the one-line filter in a card header. */
+.ess-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sw-space-3);
+  margin-bottom: var(--sw-space-4);
+}
+
+.ess-filter__field {
+  min-width: 160px;
+}
+
+.ess-filter__submit {
+  padding-bottom: 1px;
+}
+
+/* ---------------------------------------------------------------- attendance */
+
+.ess-punch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  margin-top: var(--sw-space-4);
+}
+
+.ess-punch__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sw-space-2);
+}
+
+.ess-punch__facts {
+  margin-top: var(--sw-space-4);
+}
+
+/* ---------------------------------------------------------------- schedule pattern */
+
+.ess-pattern {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--sw-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ess-pattern__day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  padding: var(--sw-space-2) var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface-muted);
+}
+
+.ess-pattern__name {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.ess-pattern__shift {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- profile records */
+
+.ess-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--sw-space-3);
+}
+
+.ess-record {
+  padding: var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface-muted);
+}
+
+.ess-record__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sw-space-2);
+}
+
+.ess-record__heading {
+  font-size: var(--sw-text-sm);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.ess-record__meta {
+  margin-top: var(--sw-space-1);
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text-muted);
+}
+
+.ess-record__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-1);
+  margin: var(--sw-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- forms */
+
+/* The inline forms these screens carry. A dialog has its own two-column rows; a card needs the same
+   grid without the dialog's padding. */
+.ess-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+}
+
+.ess-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sw-space-3);
+}
+
+.ess-form__row--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ess-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sw-space-2);
+}
+
+/* ---------------------------------------------------------------- approval steps */
+
+.ess-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ess-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-2) var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface-muted);
+}
+
+.ess-step__marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--sw-border-strong);
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-surface);
+  font-size: var(--sw-text-xs);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text-muted);
+}
+
+.ess-step__name {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+}
+
+.ess-step__state {
+  margin-top: 2px;
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text-muted);
+}
+
+.ess-step--approved .ess-step__marker {
+  border-color: var(--sw-success-border);
+  background: var(--sw-success-soft);
+  color: var(--sw-success);
+}
+
+.ess-step--current {
+  border-color: var(--sw-accent);
+  background: var(--sw-accent-soft);
+}
+
+.ess-step--current .ess-step__marker {
+  border-color: var(--sw-accent);
+  color: var(--sw-accent-strong);
+}
+
+.ess-step--rejected .ess-step__marker {
+  border-color: var(--sw-danger-border);
+  background: var(--sw-danger-soft);
+  color: var(--sw-danger);
+}
+
+.ess-step--rejected .ess-step__state {
+  color: var(--sw-danger);
+}
+
+.ess-step--changes-requested .ess-step__state {
+  color: var(--sw-warning);
+}
+
+/* ---------------------------------------------------------------- status timeline */
+
+.ess-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  margin: 0;
+  padding: 0 0 0 var(--sw-space-4);
+  border-left: 1px solid var(--sw-border);
+  list-style: none;
+}
+
+.ess-timeline__item {
+  position: relative;
+}
+
+.ess-timeline__item::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: calc(-1 * var(--sw-space-4) - 4px);
+  width: 7px;
+  height: 7px;
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-border-strong);
+}
+
+.ess-timeline__label {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text);
+}
+
+.ess-timeline__note {
+  margin-top: 2px;
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text-muted);
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+.ess-notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ess-notification {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space-2);
+  padding: var(--sw-space-3);
+  border: 1px solid var(--sw-border);
+  border-radius: var(--sw-radius-sm);
+  background: var(--sw-surface);
+}
+
+/* An unread message is marked by a rule and a badge: colour alone is never the only signal. */
+.ess-notification--unread {
+  border-left: 3px solid var(--sw-accent);
+}
+
+.ess-notification__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sw-space-3);
+}
+
+.ess-notification__title {
+  font-size: var(--sw-text-base);
+  font-weight: var(--sw-weight-semibold);
+  color: var(--sw-text);
+}
+
+.ess-notification__meta {
+  margin-top: 2px;
+  font-size: var(--sw-text-xs);
+  color: var(--sw-text-subtle);
+}
+
+.ess-notification__body {
+  font-size: var(--sw-text-sm);
+  color: var(--sw-text-muted);
+  line-height: var(--sw-leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.ess-notification__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sw-space-2);
+}
+
+@media (max-width: 768px) {
+  .ess-form__row,
+  .ess-form__row--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

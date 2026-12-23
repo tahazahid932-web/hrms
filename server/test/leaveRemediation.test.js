@@ -403,6 +403,55 @@ test('a duplicate ledger entry that loses the race converges on the winner inste
   assert.equal(Number(first.balance.availableDays), 13, 'three days were credited exactly once')
 })
 
+test('a unique violation inside a transaction surfaces as a retryable conflict, not a driver error', async () => {
+  const ledger = createLeaveLedgerService()
+
+  // PostgreSQL aborts a transaction at its first failed statement, so the convergence read above is
+  // impossible inside one: it fails with 25P02 and says nothing about the ledger. The only honest
+  // answer for the caller is that it must retry.
+  const abortedTransaction = Object.assign(
+    new Error('current transaction is aborted, commands ignored until end of transaction block'),
+    { code: 'P2010', meta: { code: '25P02' } },
+  )
+  let reads = 0
+  const db = {
+    leaveAccrual: {
+      async findFirst() {
+        reads += 1
+        if (reads === 1) return null
+        throw abortedTransaction
+      },
+      async create() {
+        throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+          code: 'P2002',
+          meta: { target: ['employee_id', 'leave_type_id', 'period_year', 'entry_type', 'source_key'] },
+        })
+      },
+    },
+  }
+
+  await assert.rejects(
+    () =>
+      ledger.append(db, {
+        employeeId: LEAVE_EMPLOYEE.standard,
+        leaveTypeId: LEAVE_TYPE.annual,
+        periodYear: 2026,
+        periodMonth: 12,
+        entryType: 'ACCRUAL',
+        sourceKey: '2026-12',
+        days: 2,
+      }),
+    (error) => {
+      assert.equal(error.name, 'ConflictError', 'the caller sees a conflict it can retry')
+      assert.equal(error.statusCode, 409)
+      assert.equal(error.code, 'CONFLICT')
+      assert.match(error.message, /retry/i)
+      return true
+    },
+  )
+  assert.equal(reads, 2, 'the pre-check and the post-conflict read both ran')
+})
+
 test('a colliding application number is retried rather than failing the request', async () => {
   const workspace = harness()
   const { db, service } = workspace
@@ -436,6 +485,35 @@ test('a colliding application number is retried rather than failing the request'
 
   const applications = await db.leaveApplication.findMany({ where: { employeeId: LEAVE_EMPLOYEE.standard } })
   assert.equal(applications.length, 1)
+})
+
+test('a malformed identifier is refused as a validation error, not as a server failure', async () => {
+  const workspace = harness()
+  const { service } = workspace
+
+  await withBalance(workspace)
+
+  // The drivers raise on the uuid comparison before any handler can refuse the value, which used to
+  // surface as a `500` on four leave routes while employees, branches and attendance answered `400`.
+  const cases = [
+    () => service.get({ user: { userId: USER.subject }, applicationId: 'not-a-uuid' }),
+    () => service.submit({ employeeId: LEAVE_EMPLOYEE.standard, actor: EMPLOYEE_ACTOR, applicationId: 'not-a-uuid' }),
+    () => service.withdraw({ employeeId: LEAVE_EMPLOYEE.standard, actor: EMPLOYEE_ACTOR, applicationId: 'not-a-uuid' }),
+    () =>
+      service.approve({
+        applicationId: 'not-a-uuid',
+        user: HR_USER,
+        actor: HR_ACTOR,
+      }),
+  ]
+
+  for (const attempt of cases) {
+    await assert.rejects(attempt, (error) => {
+      assert.equal(error.statusCode, 400)
+      assert.equal(error.details[0].field, 'applicationId')
+      return true
+    })
+  }
 })
 
 test('a decision computed against a stale row is refused and writes nothing', async () => {

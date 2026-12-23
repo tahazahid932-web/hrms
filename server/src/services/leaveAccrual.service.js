@@ -14,7 +14,7 @@ import {
   monthlyAccrualDays,
   prorationFraction,
 } from '../leave/entitlement.js'
-import { resolvePolicy } from '../leave/policyResolution.js'
+import { resolvePolicyForEmployee } from '../leave/policyResolution.js'
 import { workingDatesInMonth } from '../leave/leaveCalendar.js'
 import { BALANCE_SELECT, leaveLedgerService, LEDGER_ENTRY, entryFingerprint } from './leaveLedger.service.js'
 import { createAuditService } from './audit.service.js'
@@ -119,10 +119,30 @@ export function createLeaveAccrualService({
     return db.leavePolicy.findMany({ where: { leaveTypeId }, select: POLICY_SELECT })
   }
 
-  async function policyForDate(db, { leaveTypeId, employee, isoDate }) {
-    const policies = await loadPoliciesForType(db, leaveTypeId)
+  /** The employee's policy assignments: the most specific source, and the one accrual must honour. */
+  async function loadOverrides(db, employeeId) {
+    return db.employeeLeavePolicy.findMany({
+      where: { employeeId },
+      select: { leavePolicyId: true, effectiveFrom: true, effectiveTo: true },
+    })
+  }
 
-    return resolvePolicy({ policies, employee, isoDate, leaveTypeId })
+  async function policyForDate(db, { leaveTypeId, employee, isoDate, overrides = null }) {
+    const policies = await loadPoliciesForType(db, leaveTypeId)
+    const assignments = overrides ?? (await loadOverrides(db, employee.id))
+
+    const byId = new Map(policies.map((policy) => [policy.id, policy]))
+    const assigned = assignments
+      .map((assignment) => ({
+        effectiveFrom: assignment.effectiveFrom,
+        effectiveTo: assignment.effectiveTo,
+        leavePolicy: byId.get(assignment.leavePolicyId) ?? null,
+      }))
+      .filter((row) => row.leavePolicy !== null)
+
+    // An accrual that read only the scope-matched rows credited nothing to an employee assigned a
+    // policy through `/leave/overrides` — the route the product documents for exactly that case.
+    return resolvePolicyForEmployee({ policies, overrides: assigned, employee, isoDate, leaveTypeId }).policy
   }
 
   /** Scope for a single-employee administrative operation. */
@@ -273,6 +293,12 @@ export function createLeaveAccrualService({
         }
 
         const applied = await transact(async (tx) => {
+          // Serialise this employee's ledger writes. Without the lock, two runs that overlap both
+          // read "no entry for this period" and both insert; the unique key then rejects the loser,
+          // which aborts its transaction and loses the rest of its work. With it, the second run
+          // waits and then finds the committed entry, so the race ends as a replay, not a failure.
+          await lockEmployeeRow(tx, employee.id)
+
           const planned = await planAccrualForEmployee({ db: tx, employee, types, period, window, fallbackWeeklyOffDays })
           const written = []
 
@@ -361,9 +387,10 @@ export function createLeaveAccrualService({
     let days = 0
 
     const periodIso = `${period.year}-${String(period.month).padStart(2, '0')}-01`
+    const overrides = await loadOverrides(db, employee.id)
 
     for (const type of types) {
-      const policy = await policyForDate(db, { leaveTypeId: type.id, employee, isoDate: periodIso })
+      const policy = await policyForDate(db, { leaveTypeId: type.id, employee, isoDate: periodIso, overrides })
 
       if (policy === null || policy.accrualFrequency === 'NONE' || Number(policy.accrualAmount) <= 0) continue
 

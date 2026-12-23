@@ -6,7 +6,13 @@
  * what a request may do, and a user who defeats every guard still receives `401` or `403` from the
  * API. The guards exist so a signed-out or password-blocked user is not shown a screen that cannot
  * load.
+ *
+ * Where an account lands after signing in is not decided here. It arrives as a `dashboard`
+ * resolution computed from the server's own role answer (`access/dashboards.js`), because the
+ * account type alone cannot tell an HR manager from an HR administrator.
  */
+
+import { DASHBOARD_PATHS, DASHBOARD_ROUTES } from '../modules/dashboard/paths.js'
 
 export const AUTH_STATUS = Object.freeze({
   LOADING: 'loading',
@@ -44,25 +50,27 @@ const ACCOUNT_TYPE_LABELS = Object.freeze({
   SERVICE_ACCOUNT: 'Service account',
 })
 
-const ACCOUNT_TYPE_LANDING = Object.freeze({
-  SYSTEM_ADMIN: '/admin/dashboard',
-  EMPLOYEE: '/employee/dashboard',
-})
-
 /** A display label for an account type. It grants nothing and is never used to allow anything. */
 export function accountTypeLabel(accountType) {
   return ACCOUNT_TYPE_LABELS[accountType] ?? 'Signed-in user'
 }
 
 /**
- * Where an account lands when it has no destination of its own.
+ * Whether a path is one of the dashboards.
  *
- * The API publishes no permission list, so this cannot be permission-aware: it is the dashboard
- * that matches the account type, with the landing page as the default. A user who belongs
- * elsewhere navigates there, and every screen still checks authority on the server.
+ * A post-login destination that is somebody else's dashboard is replaced by the account's own: a
+ * bookmark to `/admin/dashboard` is a request to go to the administrator dashboard, and honouring it
+ * for an HR manager would send them to a screen that is about to redirect them anyway. The
+ * dashboards themselves still refuse the wrong visitor — this only saves the extra hop.
  */
-export function landingPathFor(accountType) {
-  return ACCOUNT_TYPE_LANDING[accountType] ?? AUTH_ROUTES.HOME
+export function isDashboardPath(path) {
+  if (typeof path !== 'string') return false
+  return DASHBOARD_PATHS.includes(path.split('?')[0])
+}
+
+/** Where the guard sends an account that asked for nothing in particular. */
+function homePath(dashboard) {
+  return typeof dashboard?.path === 'string' && dashboard.path !== '' ? dashboard.path : DASHBOARD_ROUTES.NEUTRAL
 }
 
 /**
@@ -85,7 +93,9 @@ export function safeRedirect(target, fallback) {
  * Decide what a guard should do next.
  *
  * @param {{ mode: string, status: string, mustChangePassword?: boolean, from?: string|null,
- *   accountType?: string|null }} input
+ *   dashboard?: { status: string, path: string|null }|null }} input `dashboard` is the session's
+ *   dashboard resolution; a pending one makes the guard wait rather than send the user somewhere it
+ *   would have to take back a moment later
  * @returns {{ action: 'wait' } | { action: 'render' } |
  *   { action: 'navigate', to: string, state?: object }}
  */
@@ -94,12 +104,16 @@ export function resolveGuard({
   status,
   mustChangePassword = false,
   from = null,
-  accountType = null,
+  dashboard = null,
 }) {
   if (status === AUTH_STATUS.LOADING) return { action: 'wait' }
+  if (dashboard?.status === 'pending') return { action: 'wait' }
 
   const signedIn = status === AUTH_STATUS.AUTHENTICATED
-  const destination = safeRedirect(from, landingPathFor(accountType))
+  const home = homePath(dashboard)
+  const requested = safeRedirect(from, home)
+  // Somebody else's dashboard is not a destination: the account goes to its own.
+  const destination = isDashboardPath(requested) && requested !== home ? home : requested
 
   if (mode === GUARD_MODE.ANONYMOUS_ONLY) {
     if (!signedIn) return { action: 'render' }

@@ -143,6 +143,14 @@ jobs:
           cache: npm
           cache-dependency-path: client/package-lock.json
 
+      # Five server validation modules (`employee`, `employment`, `attendance`, `schedule`,
+      # `profileChange`) and two provisioning catalogues (`permissionCatalogue.js`,
+      # `roleCatalogue.js`) are imported directly by client contract tests, so the client cannot
+      # drift from the server it talks to. Those modules are dependency-free by design: enum lists
+      # live in `server/src/domain/enums.js` and date formatting in `server/src/utils/isoDate.js`,
+      # neither of which imports Prisma or dotenv. `server/test/enumCatalogue.test.js` fails if the
+      # catalogue drifts from the schema, so this job needs no server install and no
+      # `prisma generate` — and it will fail loudly here if that boundary is ever crossed.
       - run: npm ci
       - run: npm run lint
       - run: npm test

@@ -1,4 +1,8 @@
-import { CorrectionStatus, DocumentStatus, LeaveApplicationStatus } from '@prisma/client'
+import {
+  CORRECTION_STATUSES,
+  DOCUMENT_STATUSES as DOCUMENT_STATUS_VALUES,
+  LEAVE_APPLICATION_STATUSES,
+} from '../domain/enums.js'
 import { ValidationError } from '../utils/AppError.js'
 import { parseListQuery } from './common.js'
 import { parseDateRange } from './attendance.validation.js'
@@ -37,11 +41,11 @@ export const MAX_MERGE_WINDOW = 1000
 export const MAX_REQUEST_RANGE_DAYS = 1095
 
 const REQUEST_STATUSES = Object.freeze([
-  ...Object.values(LeaveApplicationStatus),
-  ...Object.values(CorrectionStatus),
+  ...LEAVE_APPLICATION_STATUSES,
+  ...CORRECTION_STATUSES,
 ])
 
-const DOCUMENT_STATUSES = Object.freeze(Object.values(DocumentStatus))
+const DOCUMENT_STATUSES = Object.freeze([...DOCUMENT_STATUS_VALUES])
 
 const REQUEST_FILTERS = Object.freeze({
   type: { type: 'enum', values: REQUEST_TYPES },

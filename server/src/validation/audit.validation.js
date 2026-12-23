@@ -1,5 +1,11 @@
 import { isIP } from 'node:net'
-import { ActorType, AuditAction, ModuleCode } from '@prisma/client'
+import {
+  ACTOR_TYPE,
+  ACTOR_TYPES,
+  AUDIT_ACTION,
+  AUDIT_ACTIONS as AUDIT_ACTION_VALUES,
+  MODULE_CODES,
+} from '../domain/enums.js'
 import { ValidationError } from '../utils/AppError.js'
 import { validatePayload } from './common.js'
 
@@ -12,15 +18,15 @@ import { validatePayload } from './common.js'
  * cannot backdate or re-key an audit row: `validatePayload` rejects unknown fields.
  */
 
-export const AUDIT_ACTOR_TYPES = Object.values(ActorType)
-export const AUDIT_ACTIONS = Object.values(AuditAction)
-export const AUDIT_MODULES = Object.values(ModuleCode)
+export const AUDIT_ACTOR_TYPES = [...ACTOR_TYPES]
+export const AUDIT_ACTIONS = [...AUDIT_ACTION_VALUES]
+export const AUDIT_MODULES = [...MODULE_CODES]
 
 /** Actor types that carry a `auth_user` principal. Only a real user may. */
-const USER_ACTOR = ActorType.USER
+const USER_ACTOR = ACTOR_TYPE.USER
 
 /** An AI actor records what a model attempted; it never authorises anything. */
-const AI_ACTOR = ActorType.AI_ASSISTANT
+const AI_ACTOR = ACTOR_TYPE.AI_ASSISTANT
 
 export const AUDIT_EVENT_RULES = {
   actorType: { type: 'enum', required: true, values: AUDIT_ACTOR_TYPES },
@@ -73,7 +79,7 @@ export function validateAuditEvent(payload) {
     })
   }
 
-  if (actorType === AI_ACTOR && values.action === AuditAction.APPROVE) {
+  if (actorType === AI_ACTOR && values.action === AUDIT_ACTION.APPROVE) {
     errors.push({
       field: 'action',
       message: 'is not allowed for an AI_ASSISTANT actor: record AI_ACTION_BLOCKED instead',

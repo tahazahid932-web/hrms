@@ -1,4 +1,4 @@
-import { HolidayType } from '@prisma/client'
+import { HOLIDAY_TYPES } from '../domain/enums.js'
 import { ValidationError } from '../utils/AppError.js'
 import { isPlainObject, parseListQuery, parseSortQuery, validatePayload } from './common.js'
 
@@ -53,7 +53,7 @@ export const ASSIGNMENT_CLOSE_RULES = Object.freeze({
 export const HOLIDAY_RULES = Object.freeze({
   name: { type: 'string', required: true, max: 120 },
   holidayDate: { type: 'date', required: true },
-  holidayType: { type: 'enum', required: true, values: Object.values(HolidayType) },
+  holidayType: { type: 'enum', required: true, values: HOLIDAY_TYPES },
   branchId: { type: 'uuid', nullable: true },
   isRecurringAnnually: { type: 'boolean' },
   isActive: { type: 'boolean' },
@@ -232,7 +232,7 @@ export function validateHolidayListQuery(query = {}) {
   const parsed = parseListQuery(query, {
     filters: {
       branchId: { type: 'uuid' },
-      holidayType: { type: 'enum', values: Object.values(HolidayType) },
+      holidayType: { type: 'enum', values: HOLIDAY_TYPES },
       isActive: { type: 'boolean' },
     },
   })

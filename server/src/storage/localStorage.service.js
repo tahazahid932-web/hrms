@@ -83,6 +83,21 @@ export function createLocalStorage({ dir = env.uploads.dir, now = () => new Date
     resolve,
 
     /**
+     * Create the storage root if it is absent.
+     *
+     * `assertRealContainment` resolves the root with `realpath`, so a root that does not exist makes
+     * every upload fail with an opaque `ENOENT` and a `500`. The default root is `server/var/uploads`,
+     * which is git-ignored and therefore absent on a fresh checkout, so the root is provisioned at
+     * start-up instead of on the first upload: an unusable storage directory is a deployment fault
+     * and should stop the process, not a request.
+     */
+    async ensureRoot() {
+      await mkdir(root, { recursive: true })
+      await realpath(root)
+      return root
+    },
+
+    /**
      * Write one file and report what was stored.
      *
      * The checksum is computed from the bytes that are written, not from the bytes that were

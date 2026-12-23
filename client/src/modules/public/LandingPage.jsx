@@ -3,22 +3,30 @@ import { useEffect } from 'react'
 import Badge from '../../components/ui/Badge.jsx'
 import Icon from '../../components/ui/Icon.jsx'
 import { AUTH_STATUS } from '../../auth/session.js'
+import { RESOLUTION_STATUS, resolveDashboard } from '../../access/dashboards.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { defaultDestination } from '../../access/navigation.js'
+import { useCapabilities } from '../../hooks/useCapabilities.js'
 
 /**
  * The public entry screen.
  *
  * It is the only page reachable without a session, so it explains the product in one screen and
- * offers one action. A signed-in visitor is sent on to their dashboard without being asked twice.
+ * offers one action. A signed-in visitor is sent on to the dashboard their role owns without being
+ * asked twice — and only once that answer exists, so nobody sees a screen the app is about to take
+ * back.
  */
 function LandingPage() {
   const { status } = useAuth()
+  const { capabilities, hasEmployeeRecord } = useCapabilities()
   const navigate = useNavigate()
 
+  const resolution = resolveDashboard({ capabilities, hasEmployeeRecord })
+
   useEffect(() => {
-    if (status === AUTH_STATUS.AUTHENTICATED) navigate(defaultDestination(), { replace: true })
-  }, [navigate, status])
+    if (status !== AUTH_STATUS.AUTHENTICATED) return
+    if (resolution.status === RESOLUTION_STATUS.PENDING) return
+    navigate(resolution.path, { replace: true })
+  }, [navigate, resolution.path, resolution.status, status])
 
   return (
     <main className="landing">

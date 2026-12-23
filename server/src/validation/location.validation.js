@@ -1,7 +1,7 @@
-import { LocationType } from '@prisma/client'
+import { LOCATION_TYPES as LOCATION_TYPE_VALUES } from '../domain/enums.js'
 import { validatePayload } from './common.js'
 
-export const LOCATION_TYPES = Object.values(LocationType)
+export const LOCATION_TYPES = [...LOCATION_TYPE_VALUES]
 
 /**
  * Limits follow `core_location`. `latitude`/`longitude` use the geographic domain of a

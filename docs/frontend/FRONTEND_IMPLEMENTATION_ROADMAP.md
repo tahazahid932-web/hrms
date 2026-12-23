@@ -1,8 +1,9 @@
 # Frontend Implementation Roadmap — Systems Workforce
 
 **Status:** phases 0–2 are built and Phase 3's **data layer** is built; the capability dependency
-(D1) is resolved. Phase 4's dashboard summary panel is built early, on the two sections the API can
-support (see §7). Phase 3's remaining slice — the `DataTable` pattern and the Branches reference
+(D1) is resolved, and Phase 4's role-aware dashboard is built on the server-composed summary: seven
+permission-gated sections, each rendered only for the accounts that hold what the screen behind it
+requires (see §7). Phase 3's remaining slice — the `DataTable` pattern and the Branches reference
 screen — is listed in §6.1 and belongs with the first business module.
 **Date:** 2026-12-21 (Phase 3 data layer).
 **Reads with:** `FRONTEND_ARCHITECTURE.md` (design and decisions) and `FRONTEND_API_MAPPING.md`
@@ -61,13 +62,17 @@ Neither is required to start Phase 0–1. Both are required before Phase 4 can b
 | 1 — Design system | **Done for the primitives a screen needs today**; the form and data widgets a real form requires (`Combobox`, `DateInput`, `RadioGroup`, `Switch`, `Pagination`, `FilterBar`) are deferred to the phase that uses them, listed in `DESIGN_SYSTEM.md` §7 | `/__ui` gallery in a development build, absent from production; `test/designSystem.test.js`, `test/interaction.test.js`, `test/feedback.test.js` |
 | 2 — Shell and capability model | **Done, and now permission-aware.** **D1 resolved** — `/auth/me` and `/auth/login` carry a server-resolved `capabilities` block, so the shell reads real permissions instead of running in unknown mode | Navigation registry in `access/navigation.js`; `CapabilityProvider`; drawer/rail shell; `test/access.test.js`, `test/shell.test.js`, `test/dashboard.test.js`, `test/capabilities.test.js`; payload documented in `docs/backend/CAPABILITY_AND_DASHBOARD.md` |
 | 3 — Data layer | **Done for the data layer.** `lib/{query,resourceState,invalidation,mutation}.js`, `hooks/{useResource,useList,useMutation}.js`, five administrator API modules, envelope readers and the full status taxonomy. 137 new tests. `DataTable` predates the phase and is reused as-is; the `status`→table wrapper, the filter and pagination bars, and the Branches reference screen are **not built** — see §6.2 | `test/{queryLib,resourceState,invalidationLib,mutationLib,organisationApi,employeesApi,attendanceAdminApi,scheduleApi,leaveAdminApi,hooks}.test.js`; `test/apiSurface.test.js` covers the new modules without change |
+| 4 — Dashboards | **Done (2026-12-23).** `GET /dashboard/summary` composes seven ordered, permission-gated sections from the services that own them (`workforce`, `attendanceToday`, `leave`, `leaveCancellations`, `attendanceCorrections`, `profileChanges`, `leaveBalances`); a section the caller may not see is omitted with a reason, never sent as a zero. The client renders them as **Live totals** beside the `/auth/me` identity and authority facts. Each of the five roles was signed in and verified in a browser — see §7 | `server/test/dashboardSummary.test.js`, `server/test/integration/dashboardSummary.test.js` (five roles against PostgreSQL), `client/test/dashboardSummary.test.js` (15 tests: order, groups, omissions, links, zeros) |
 
 **D1 is resolved** (2026-12-23): `GET /auth/me` and `POST /auth/login` return a `capabilities` block —
 effective permissions, the scope of each, the roles behind them, and any conflict the resolver refuses —
 along with `GET /dashboard/summary`, which returns the panels' counts and omits with a reason any panel the
-caller may not see. See `docs/backend/CAPABILITY_AND_DASHBOARD.md`. The remaining dependency, **D2**
-(attendance and organisation reads for the panels phase 4 wants), is unchanged, so the dashboard shows two
-panels and names the modules still waiting on an API rather than inventing their numbers.
+caller may not see. See `docs/backend/CAPABILITY_AND_DASHBOARD.md`. **D2** dissolved rather than landed:
+instead of a per-panel read of every module, the summary composes the sections whose numbers the owning
+services already enforce, so the dashboard reads one endpoint and cannot disagree with the screen behind
+a count. What it still cannot show — headcount by active status, a 14-day leave calendar, the leave
+liability in money — has no service to compose it from, and the panels that would need those numbers are
+the ones §7 records as remaining.
 
 The interface still never claims a permission the server did not grant: `capabilities: null` is read as
 `unknown` (draw nothing, say so), an empty permission set as `known` with no role, and no screen infers
@@ -234,12 +239,72 @@ silent failure the whitelist prevents.
 
 ## 7. Phase 4 — Dashboards
 
-> **Status: one panel delivered early (2026-12-23).** `GET /dashboard/summary` returns the `workforce`
-> and `leave` counts and omits, with a reason, any section the caller may not see
-> (`docs/backend/CAPABILITY_AND_DASHBOARD.md`). The dashboard renders those two as **Live totals**,
-> plus the identity and authority facts from `/auth/me` and the list of modules still waiting on an
-> API. The table below stays the specification for the rest: it needs D2, and a panel arrives with the
-> screen that can act on it, never before.
+> **Status: done (2026-12-23).** `GET /dashboard/summary` composes seven ordered sections, each read
+> through the service that owns the screen behind it and each gated by that screen's permission
+> (`docs/backend/CAPABILITY_AND_DASHBOARD.md` §3). The dashboard renders them as **Live totals**
+> beside the identity and authority facts from `/auth/me`. A section the caller may not see is
+> omitted with a reason and named under one explanation, so a role that holds one permission reads a
+> deliberate page rather than a broken one. The table below is kept as the specification it was
+> written as, with its gaps now stated in §7.2 instead of being left to arrive.
+
+### 7.1 What the summary returns, and why each section exists
+
+| Section | Permission | Screen behind the count | What a holder sees |
+|---|---|---|---|
+| `workforce` | `employee.read` | `/employees` | employees the caller's scope reaches |
+| `attendanceToday` | `attendance.read` | `/attendance/summary` | today's records, reduced to `records` and `byStatus` |
+| `leave` | `leave.approve` | `/leave/queue` | requests awaiting a decision |
+| `leaveCancellations` | `leave.update` | `/leave/cancellations` | cancellation requests awaiting a decision |
+| `attendanceCorrections` | `attendance.approve` | `/attendance/corrections` | corrections awaiting a decision |
+| `profileChanges` | `employee.update` | `/people/profile-changes` | profile changes awaiting a decision |
+| `leaveBalances` | `leave_balance.read` | `/leave/balances` | balances and the days they add up to |
+
+The order above is the order they render in, composed on the server: the client does not sort, group or
+re-rank sections, and a section that gains a permission check does not need a client change. Every row
+links to the screen it counted, and the link is only offered where the caller can open that screen.
+
+Today's attendance is counted for the **server's** business date, not the browser's, and the panel
+prints the date it counted for — a dashboard read at 00:30 cannot silently show yesterday's day.
+
+### 7.2 What phase 4 still does not show
+
+None of these is a permission problem; each needs a number no service currently produces.
+
+| Wanted | Why it is absent |
+|---|---|
+| Headcount split active / inactive | `employee.read` supports a list, but no aggregate by `isActive`; the section counts employees, full stop |
+| Leave calendar for the next 14 days | `GET /leave/reports/calendar` exists; it is a per-day breakdown, not a summary figure, and belongs on the report screen |
+| Accrued leave liability in money | The liability report is quantity-based today; no currency value is computed anywhere |
+| Attendance summary "for the period" | The section reports today only. A period summary is a report with its own filter state, which is the attendance report's job |
+| Unread notifications | No notification store |
+
+Each is added as a section when the owning service computes it, which keeps the rule this plan started
+with: a panel arrives with the screen that can act on it, never before.
+
+### 7.3 Verification
+
+The five roles were signed in against a real server and a real PostgreSQL database, through the built
+client, and each was checked in the browser:
+
+| Role | Sections | What the screen showed |
+|---|---|---|
+| `SYSTEM_ADMIN` | 7 of 7 | every section, from `/auth/me` (`44` permissions) and the summary. Verified in the integration suite and in an earlier browser run; the development administrator's password is not used for scripted sign-in, so this role was not re-verified in a browser for phase 4 |
+| `HR_ADMIN` | 7 of 7 | `3` employees; today's attendance for `23 Dec 2026` (`1` record, `1` missing punch); `1` leave; `0` cancellations; `2` corrections; `1` profile change; `3` balances / `24.33` days |
+| `HR_MANAGER` | 7 of 7 | identical figures to `HR_ADMIN`, `17` permissions, scope `department`. The two roles differ in the demo data only where the data does — every employee sits in `Engineering`, so a department-scoped holder reaches all of them |
+| `DEPARTMENT_MANAGER` | 5 of 7 | the same five minus cancellations and profile changes; **Leave cancellations · Profile changes** named in one line with the permission explanation, `13` permissions |
+| `OPERATIONS_MANAGER` | 1 of 7 | today's attendance only; the six others named in one line; `12` permissions, scope `branch` |
+
+States checked in the same browser run: the **live** payload for each role, the **error** state (the
+endpoint forced to `500` — "Something went wrong / Try again" inside the panel, the rest of the page
+still live, and Try again recovering once the fault was removed), and **navigation** (the corrections
+count opened `/attendance/corrections` on the same pending rows). Two departments in the integration
+suite cover the scope-filtered case the demo data cannot show, since every seeded employee is in
+`Engineering`. The temporary verification accounts were revoked and soft-deleted when the run ended.
+
+### 7.4 The original panel specification
+
+Kept as written, because §7.1 was derived from it and a later reader should be able to see what was
+promised before the endpoint existed.
 
 **Goal:** a dashboard that shows real counts for the user's actual permissions.
 
@@ -262,7 +327,12 @@ Rules:
 - If D2 lands, the panels read one endpoint and this table becomes the specification for it.
 
 **Exit criteria:** signing in as each of the five roles shows a different, working dashboard; every
-number is traceable to an endpoint in the mapping document.
+number is traceable to an endpoint in the mapping document. Met, with one honest caveat: roles that
+differ only in permission produce different dashboards, and roles that differ only in scope produce
+different **numbers** on the same sections — but only where the data separates them. `HR_ADMIN` and a
+department-scoped `HR_MANAGER` read the same seven sections and, in demo data where every employee is
+in one department, the same figures; the integration suite proves the figures diverge once a second
+department exists.
 
 ---
 
@@ -299,6 +369,13 @@ the employee create form's pickers then have real data.
 | Lifecycle actions | dialogs on the profile | `employee.confirm`, `employee.transfer`, `employee.promote`, `employee.status_update`, `employee.terminate` | One dialog per action with only that action's fields. Effective date is required; reason optional. The transfer dialog has no department picker — it displays the department implied by the chosen position |
 | Profile-change review queue | `/people/profile-changes` | `employee.update` | Approve/reject with a comment |
 | Leave-cancellation review queue | `/leave/cancellations` | `leave.update` | Approve/reject with a comment. Distinct audience from the leave queue |
+
+> **Status: the profile-change queue shipped (2026-12-23), after Phase 10.** It lives in its own
+> module, `client/src/modules/people/`, with `api/people.js`, its own paths, view model and route
+> table; ESS keeps the employee's own screen under `/employee/profile/change-requests`. The queue pages
+> through `requests`, filters by `status` and `fieldKey` only (the endpoint takes no `sort`), names the
+> employee by number and name because the payload carries no id, and shows a decided row's comment. See
+> `AGENTS.md` for the contract and the browser pass.
 
 Deliberately absent, each with a one-line reason shown in the UI where a user expects it: employment
 history (no endpoint), employee delete (no route), photo upload (no route), bulk import (no endpoint).
@@ -367,6 +444,17 @@ idempotently; a rebuild dry run reports what it would change and changes nothing
 ---
 
 ## 13. Phase 10 — ESS redesign
+
+> **Status: done (2026-12-23).** The 11 screens are rebuilt on the phase 1–3 primitives as thin views
+> over the unchanged `ess/viewModel.js`: no URL, request, guard or view-model changed, and the client
+> suite grew from 586 to 600 tests rather than being replaced. `styles/ess.css` is deleted; the module's
+> own rules live in `styles/modules/ess.css`, imported with the other module sheets. Walked in a
+> browser as a linked employee: the dashboard, attendance (check-in recorded), schedule, corrections
+> (a request sent and withdrawn), the requests list and a leave detail (a draft withdrawn),
+> documents, profile, change requests (validation), leave cancellations (a request withdrawn) and the
+> inbox (one notification marked read). Two defects were found this way and fixed: the corrections
+> table dropped its withdraw confirmation when the page refetched around it, and the requests table
+> labelled a leave row's empty day column "Working day".
 
 **Goal:** the 11 working ESS screens move onto the design system with **no behavioural change**.
 

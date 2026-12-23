@@ -104,19 +104,20 @@ integrationTest('3a. M-10 fixed: provisionRbac seeds the whole catalogue against
   }
 
   // Every role must hold exactly the mappings the catalogue declares — compared as sets, so a
-  // missing mapping and an extra one both fail.
+  // missing mapping and an extra one both fail. Both sides are sorted here: the server's collation
+  // ignores punctuation, so an `ORDER BY` on the database side ranks `leave_accrual.execute` before
+  // `leave.read`, while JavaScript ranks `leave.read` first.
   for (const spec of SYSTEM_ROLES) {
     const { rows } = await sql.query(
       `SELECT p.code
          FROM auth_role_permission rp
          JOIN auth_role r ON r.id = rp.role_id
          JOIN auth_permission p ON p.id = rp.permission_id
-        WHERE r.code = $1
-        ORDER BY p.code`,
+        WHERE r.code = $1`,
       [spec.code],
     )
     assert.deepEqual(
-      rows.map((row) => row.code),
+      rows.map((row) => row.code).sort(),
       [...spec.permissions].sort(),
       `${spec.code} must hold exactly its catalogue permissions`,
     )

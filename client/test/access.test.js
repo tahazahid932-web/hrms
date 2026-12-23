@@ -28,10 +28,13 @@ import {
   resolveNavigation,
 } from '../src/access/navigation.js'
 import { ESS_ROUTES } from '../src/ess/paths.js'
+import { DASHBOARD_PATHS, DASHBOARD_ROUTES } from '../src/modules/dashboard/paths.js'
 import { ATTENDANCE_ROUTES } from '../src/modules/attendance/paths.js'
 import { SCHEDULE_ROUTES } from '../src/modules/schedule/paths.js'
+import { LEAVE_ROUTES } from '../src/modules/leave/paths.js'
 import { EMPLOYEE_ROUTES } from '../src/modules/employees/paths.js'
 import { ORGANISATION_ROUTES } from '../src/modules/organisation/paths.js'
+import { PEOPLE_ROUTES } from '../src/modules/people/paths.js'
 
 /**
  * The access model, checked against the server's own catalogues.
@@ -145,6 +148,9 @@ test('all-of, any-of and single checks keep "unknown" separate from "no"', () =>
 // --------------------------------------------------------------- navigation
 
 test('an unknown capability draws only what needs no permission, and says nothing it cannot prove', () => {
+  // An unknown capability cannot name a role, so the only navigation left is the one that needs no
+  // permission: employee self-service, which the record itself unlocks. The Overview entry is absent
+  // because it would point at this same screen under a second name.
   const groups = resolveNavigation({
     capabilities: capabilitiesFromSession({}),
     hasEmployeeRecord: true,
@@ -152,7 +158,7 @@ test('an unknown capability draws only what needs no permission, and says nothin
 
   const ids = groups.flatMap((group) => group.items.map((item) => item.id))
 
-  assert.deepEqual(ids, ['dashboard', 'my-dashboard', 'my-attendance', 'my-schedule', 'my-requests', 'my-corrections', 'my-documents', 'my-profile', 'my-profile-changes', 'my-cancellations', 'my-notifications'])
+  assert.deepEqual(ids, ['my-dashboard', 'my-attendance', 'my-schedule', 'my-requests', 'my-corrections', 'my-documents', 'my-profile', 'my-profile-changes', 'my-cancellations', 'my-notifications'])
   assert.equal(ids.includes('employees'), false)
   assert.equal(ids.includes('leave-queue'), false)
 })
@@ -168,9 +174,11 @@ test('employee self-service is ownership-based, so it needs the record rather th
   const unknownRecord = resolveNavigation({ capabilities, hasEmployeeRecord: undefined })
   const withRecord = resolveNavigation({ capabilities, hasEmployeeRecord: true })
 
+  // Without a record (and without a role) there is no workspace group; the Overview entry survives
+  // because it now points at the neutral page, which explains the account instead of guessing.
   assert.deepEqual(withoutRecord.map((group) => group.id), ['overview'])
   assert.deepEqual(unknownRecord.map((group) => group.id), ['overview'])
-  assert.deepEqual(withRecord.map((group) => group.id), ['overview', 'workspace'])
+  assert.deepEqual(withRecord.map((group) => group.id), ['workspace'])
 })
 
 test('the administrator sees every area the server grants, and the operations manager does not see the employee directory', () => {
@@ -206,8 +214,8 @@ test('the administrator sees every area the server grants, and the operations ma
   // Writing organisation data is an administrator's job.
   assert.ok(admin.includes('designations'))
   assert.equal(operations.includes('designations'), true) // read is granted to all five
-  assert.ok(admin.includes('cancellations')) // leave.update
-  assert.equal(operations.includes('cancellations'), false) // no leave.update
+  assert.ok(admin.includes('leave-cancellations')) // leave.update
+  assert.equal(operations.includes('leave-cancellations'), false) // no leave.update
 })
 
 test('no role-gated entry is drawn for a permission the role does not hold', () => {
@@ -232,7 +240,9 @@ test('planned modules are recorded but never rendered', () => {
     hasEmployeeRecord: true,
   }).flatMap((group) => group.items)
 
-  assert.ok(plannedItems().length > 0)
+  // Every area with an endpoint now has a screen, so the registry holds no planned entry today and
+  // the loop below checks nothing. It stays because the rule is what matters: the moment an area is
+  // recorded ahead of its screen, this test proves the sidebar still does not offer it.
   for (const planned of plannedItems()) {
     assert.equal(
       renderedByDefault.some((item) => item.id === planned.id),
@@ -271,17 +281,17 @@ test('the registry is internally consistent: unique ids, a path for everything r
 
 test('every ready destination is a route this build actually declares', () => {
   const declared = new Set([
-    '/admin/dashboard',
-    '/operations/dashboard',
+    ...DASHBOARD_PATHS,
     ...Object.values(ESS_ROUTES),
     ...Object.values(ORGANISATION_ROUTES),
     ...Object.values(EMPLOYEE_ROUTES),
+    ...Object.values(PEOPLE_ROUTES),
     ...Object.values(ATTENDANCE_ROUTES),
     ...Object.values(SCHEDULE_ROUTES),
+    ...Object.values(LEAVE_ROUTES),
   ])
 
   for (const item of readyItems()) {
-    if (item.path === '/operations/dashboard') continue
     assert.ok(declared.has(item.path), `${item.id} points at ${item.path}, which no route declares`)
   }
 })
@@ -296,6 +306,10 @@ test('an entry stays active on its own children but not on a sibling with a simi
   assert.equal(isItemActive('/employee/dashboard', null), false)
 })
 
-test('the fallback destination is the dashboard, which every signed-in account may open', () => {
-  assert.equal(defaultDestination(), '/admin/dashboard')
+test('the fallback destination is the neutral route, never the dashboard of one role', () => {
+  // A 404 page, an access-denied page and an error page all offer "go home" without knowing who is
+  // reading them. `/dashboard` reads the session and forwards, so the fallback cannot be a screen
+  // that belongs to one audience.
+  assert.equal(defaultDestination(), DASHBOARD_ROUTES.NEUTRAL)
+  assert.equal(DASHBOARD_PATHS.includes(defaultDestination()), true)
 })

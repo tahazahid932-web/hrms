@@ -1,7 +1,7 @@
-import { DepartmentType } from '@prisma/client'
+import { DEPARTMENT_TYPES as DEPARTMENT_TYPE_VALUES } from '../domain/enums.js'
 import { validatePayload } from './common.js'
 
-export const DEPARTMENT_TYPES = Object.values(DepartmentType)
+export const DEPARTMENT_TYPES = [...DEPARTMENT_TYPE_VALUES]
 
 /**
  * Maximum department depth, from the approved schema design: `org_department` carries

@@ -1,5 +1,7 @@
 import { describeContext } from '../../ess/viewModel.js'
-import { formatInstant } from '../../lib/format.js'
+import { ATTENDANCE_STATUS_LABELS } from '../../ess/attendanceViewModel.js'
+import { businessDatePart, formatBusinessDate, formatInstant } from '../../lib/format.js'
+import { statusLabel } from '../attendance/viewModel.js'
 import { accountTypeLabel } from '../../auth/session.js'
 import { ROLE_LABELS } from '../../auth/permissions.js'
 import { plannedItems } from '../../access/navigation.js'
@@ -59,8 +61,12 @@ export const SOURCE = Object.freeze({
  * The dashboard sections this client knows how to draw.
  *
  * A section is shown only if the server included it *and* this client knows what its numbers mean.
- * An unknown key is dropped rather than rendered as a raw object: a newer server adding a section
- * is a reason to ship a newer client, not a reason to print `[object Object]`.
+ * An unknown key is dropped rather than rendered as a raw object: a newer server adding a section is
+ * a reason to ship a newer client, not a reason to print `[object Object]`.
+ *
+ * `expand` turns one section's `data` into the rows the panel prints, so a section that carries one
+ * count and a section that carries a breakdown are described the same way. A row whose value is not
+ * a number is dropped — the one number this page will not invent is zero.
  *
  * `navItemId` links a section to the screen that can act on it, and the link appears only when that
  * screen is ready. A count with nowhere to go is still worth showing — it is real — but it must not
@@ -68,14 +74,59 @@ export const SOURCE = Object.freeze({
  */
 export const SUMMARY_SECTIONS = Object.freeze({
   workforce: Object.freeze({
-    label: 'Employees you can reach',
+    label: 'Workforce',
     navItemId: 'employees',
-    read: (data) => data?.employees,
+    expand: (data) => [{ key: 'employees', label: 'Employees you can reach', value: data?.employees }],
+  }),
+  attendanceToday: Object.freeze({
+    label: 'Today’s attendance',
+    navItemId: 'attendance-report',
+    note: (data) => {
+      const day = businessDatePart(data?.date)
+      return day === null ? null : `Counted for ${formatBusinessDate(day)}`
+    },
+    expand: (data) => [
+      { key: 'records', label: 'Records recorded', value: data?.records },
+      ...statusRows(data?.byStatus),
+    ],
   }),
   leave: Object.freeze({
-    label: 'Leave requests awaiting a decision',
+    label: 'Leave approvals',
     navItemId: 'leave-queue',
-    read: (data) => data?.pendingApprovals,
+    expand: (data) => [
+      { key: 'pendingApprovals', label: 'Leave requests awaiting a decision', value: data?.pendingApprovals },
+    ],
+  }),
+  leaveCancellations: Object.freeze({
+    label: 'Leave cancellations',
+    navItemId: 'leave-cancellations',
+    expand: (data) => [
+      { key: 'pendingCancellations', label: 'Cancellations awaiting a decision', value: data?.pendingCancellations },
+    ],
+  }),
+  attendanceCorrections: Object.freeze({
+    label: 'Attendance corrections',
+    navItemId: 'attendance-corrections',
+    expand: (data) => [
+      { key: 'pendingCorrections', label: 'Corrections awaiting a decision', value: data?.pendingCorrections },
+    ],
+  }),
+  profileChanges: Object.freeze({
+    label: 'Profile changes',
+    navItemId: 'profile-changes',
+    expand: (data) => [
+      { key: 'pendingProfileChanges', label: 'Profile changes awaiting a decision', value: data?.pendingProfileChanges },
+    ],
+  }),
+  leaveBalances: Object.freeze({
+    label: 'Leave balances',
+    navItemId: 'leave-balances',
+    note: (data) =>
+      Number.isInteger(data?.periodYear) ? `Period ${data.periodYear} · quantity, not money` : null,
+    expand: (data) => [
+      { key: 'balances', label: 'Balances in scope', value: data?.balances },
+      { key: 'availableDays', label: 'Days available', value: data?.availableDays },
+    ],
   }),
 })
 
@@ -86,6 +137,23 @@ export const SUMMARY_OMISSION = Object.freeze({
   UNAVAILABLE: 'That section could not be read just now.',
 })
 
+const STATUS_ORDER = Object.keys(ATTENDANCE_STATUS_LABELS)
+
+/** The statuses a day actually produced, in the order the attendance screens read them. */
+function statusRows(byStatus) {
+  if (byStatus === null || typeof byStatus !== 'object' || Array.isArray(byStatus)) return []
+
+  return Object.entries(byStatus)
+    .sort(([left], [right]) => {
+      const order = (status) => {
+        const index = STATUS_ORDER.indexOf(status)
+        return index === -1 ? STATUS_ORDER.length : index
+      }
+      return order(left) - order(right)
+    })
+    .map(([status, value]) => ({ key: status, label: statusLabel(status), value }))
+}
+
 function countOf(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -94,57 +162,153 @@ function countOf(value) {
  * The summary response, described for the page.
  *
  * Contract
- * - `rows` are the sections the server included **and** this client understands, each with the
- *   endpoint it came from;
- * - `omitted` are the sections it did not include, each with the reason the server gave;
- * - a section whose value is missing or not a number is dropped, not shown as "0" — the one number
- *   this page will not invent is zero.
+ * - `blocks` are the sections the server included **and** this client understands, each with the
+ *   endpoint it came from and one or more rows;
+ * - `omissions` groups the sections it did not include by the reason the server gave, so six refusals
+ *   with one cause read as one explanation naming six sections rather than six identical lines;
+ * - a row whose value is missing or not a number is dropped, not shown as "0" — the one number this
+ *   page will not invent is zero;
+ * - `counts` says how many of the reported sections this account actually got, which is how a smaller
+ *   dashboard is shown to be deliberate instead of broken.
+ *
+ * `selection` is the ordered list of section keys one dashboard asks for. It exists because the six
+ * dashboards read the same seven sections with different emphases: a department manager leads with
+ * their team's day, an operations manager reads today's attendance and nothing else. A key the page
+ * does not ask for is simply not on that page — that is the page's own editorial choice, not a
+ * refusal, so it is not reported as an omission. A key it *does* ask for and the server withheld is
+ * an omission, and says why.
  *
  * @param {{ generatedAt?: string, sections?: object[] }|null} summary
- * @param {{ groups?: Array<{ items: object[] }> }} [options] resolved navigation, used for links
+ * @param {{ groups?: Array<{ items: object[] }>, selection?: string[]|null }} [options] resolved
+ *   navigation (used for links) and the ordered section keys this page wants
  */
-export function describeSummary(summary = null, { groups = [] } = {}) {
-  const sections = Array.isArray(summary?.sections) ? summary.sections : []
+export function describeSummary(summary = null, { groups = [], selection = null } = {}) {
+  const reported = Array.isArray(summary?.sections) ? summary.sections : []
   const readyItems = groups.flatMap((group) => group.items ?? [])
 
-  const rows = []
-  const omitted = []
+  // De-duplicated, so a page that names a section twice prints it once.
+  const wanted = Array.isArray(selection)
+    ? [...new Set(selection.filter((key) => SUMMARY_SECTIONS[key] !== undefined))]
+    : null
+
+  const byKey = new Map()
+  for (const section of reported) {
+    const key = section?.key
+    if (SUMMARY_SECTIONS[key] === undefined) continue
+    if (byKey.has(key) === false) byKey.set(key, section)
+  }
+
+  const sections = wanted === null ? [...byKey.values()] : wanted
+    .map((key) => byKey.get(key))
+    .filter((section) => section !== undefined)
+
+  const blocks = []
+  const omissionGroups = new Map()
+  let counted = 0
 
   for (const section of sections) {
     const known = SUMMARY_SECTIONS[section?.key]
     if (known === undefined) continue
 
+    counted += 1
+
     if (section.included !== true) {
-      omitted.push({
-        key: section.key,
-        label: known.label,
-        reason: section.reason ?? null,
-        explanation: SUMMARY_OMISSION[section.reason] ?? 'That section is not available to this account.',
-      })
+      const reason = section.reason ?? null
+      const group = omissionGroups.get(reason) ?? {
+        reason,
+        explanation: SUMMARY_OMISSION[reason] ?? 'That section is not available to this account.',
+        sections: [],
+      }
+
+      group.sections.push({ key: section.key, label: known.label })
+      omissionGroups.set(reason, group)
       continue
     }
 
-    const value = countOf(known.read(section.data))
-    if (value === null) continue
+    const rows = (known.expand?.(section.data) ?? [])
+      .map((row) => ({ key: row.key, label: row.label, value: countOf(row.value) }))
+      .filter((row) => row.value !== null)
+
+    if (rows.length === 0) continue
 
     const item = readyItems.find((candidate) => candidate.id === known.navItemId)
 
-    rows.push({
+    blocks.push({
       key: section.key,
       label: known.label,
-      value,
       permission: section.permission ?? null,
       href: item?.path ?? null,
+      note: known.note?.(section.data) ?? null,
+      rows,
       source: SOURCE.SUMMARY,
     })
   }
 
   return {
     generatedAt: typeof summary?.generatedAt === 'string' ? summary.generatedAt : null,
-    rows,
-    omitted,
+    blocks,
+    omissions: [...omissionGroups.values()],
+    counts: { available: blocks.length, reported: counted },
     source: SOURCE.SUMMARY,
   }
+}
+
+/**
+ * The links one dashboard offers, in the order it wants them.
+ *
+ * The ids are navigation item ids rather than paths, so a dashboard cannot link somewhere the sidebar
+ * would refuse: an id this session cannot reach is dropped, and the page simply offers the rest. The
+ * order is the dashboard's, which is how each role's page leads with its own work.
+ *
+ * @param {Array<{ label: string, items: object[] }>} groups resolved navigation
+ * @param {string[]} ids navigation item ids, most important first
+ */
+export function quickLinks(groups = [], ids = []) {
+  const available = new Map(
+    groups.flatMap((group) =>
+      (group.items ?? []).map((item) => [item.id, { ...item, groupLabel: group.label }]),
+    ),
+  )
+
+  return ids
+    .map((id) => available.get(id))
+    .filter((item) => item !== undefined)
+    .map((item) => ({
+      id: item.id,
+      label: item.label,
+      description: item.description ?? null,
+      path: item.path,
+      groupLabel: item.groupLabel,
+      source: SOURCE.NAVIGATION,
+    }))
+}
+
+/** The identity rows of the session panel, from the `/auth/me` payload. */
+export function identityRows(model, capabilities) {
+  const rows = [
+    { label: 'Signed in as', value: model.identity.name },
+    { label: 'Email', value: model.identity.email ?? '—' },
+    { label: 'Account type', value: model.identity.accountType },
+  ]
+
+  rows.push(
+    model.identity.roles.length === 0
+      ? { label: 'Roles', value: capabilities?.status === 'known' ? 'None assigned' : 'Not reported' }
+      : { label: 'Roles', value: model.identity.roles.join(', ') },
+  )
+
+  if (model.identity.permissionsHeld !== null) {
+    rows.push({ label: 'Permissions held', value: String(model.identity.permissionsHeld) })
+  }
+
+  rows.push({ label: 'Last sign-in', value: model.identity.lastLoginAt ?? 'Not recorded on this session' })
+
+  return rows
+}
+
+/** The role-and-scope rows of the authority panel. */
+export function authorityRows(model) {
+  return model.identity.scopeSummary.map((entry) => ({ label: entry.role, value: entry.scopes }))
 }
 
 const EMPLOYEE_STATE = Object.freeze({

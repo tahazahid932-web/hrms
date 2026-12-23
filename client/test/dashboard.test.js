@@ -88,9 +88,10 @@ test('the planned modules are listed without a source, because there is no data 
 
   // The panel lists the registry's planned entries and nothing else: a count that drifts from the
   // registry would mean the dashboard was showing a module the sidebar does not have, or hiding one
-  // it does.
+  // it does. Every area with an endpoint now has a screen, so the list is empty today and the page
+  // draws no "Waiting on the backend" panel at all — the assertions hold again the moment one is
+  // recorded.
   assert.equal(model.planned.length, planned.length)
-  assert.ok(model.planned.length > 0)
   for (const item of model.planned) {
     assert.equal(item.source, SOURCE.NONE)
     assert.equal(typeof item.label, 'string')

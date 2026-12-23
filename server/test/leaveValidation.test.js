@@ -211,6 +211,28 @@ test('a policy is accepted with a full scope and refuses an inverted effective r
   )
 })
 
+test('a policy refuses a document threshold that says no document is needed', () => {
+  // The pair contradicts itself and the database refuses it with `chk_leave_policy_document`, so a
+  // client that sent it used to get a 500. The refusal belongs on the field the client got wrong.
+  assert.throws(
+    () => validateLeavePolicyPayload({ ...validPolicy(), requiresDocument: false, documentRequiredAfterDays: 2 }),
+    (error) => error.details[0].field === 'documentRequiredAfterDays',
+  )
+
+  assert.equal(
+    validateLeavePolicyPayload({ ...validPolicy(), requiresDocument: true, documentRequiredAfterDays: 2 })
+      .documentRequiredAfterDays,
+    2,
+  )
+
+  // A partial that names the threshold alone cannot judge the flag: the service merges the stored
+  // row and re-runs this validator over the merged payload.
+  assert.equal(
+    validateLeavePolicyPayload({ documentRequiredAfterDays: 2 }, { partial: true }).documentRequiredAfterDays,
+    2,
+  )
+})
+
 test('a policy PATCH may carry a subset, and the merged range is checked by the service', () => {
   const patched = validateLeavePolicyPayload({ noticeDays: 14 }, { partial: true })
   assert.equal(patched.noticeDays, 14)

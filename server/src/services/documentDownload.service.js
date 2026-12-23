@@ -3,6 +3,7 @@ import { getPrismaClient } from '../utils/prisma.js'
 import { localStorage } from '../storage/localStorage.service.js'
 import { ACCEPTED_MIME_TYPES } from '../uploads/fileSignature.js'
 import { ForbiddenError, NotFoundError } from '../utils/AppError.js'
+import { parseIdParam } from '../validation/common.js'
 import { createAuditService } from './audit.service.js'
 import { authorizationService } from './authorization.service.js'
 
@@ -101,6 +102,10 @@ export function createDocumentDownloadService({
   const getDb = () => injectedDb ?? getPrismaClient()
 
   async function load({ employeeId, documentId }) {
+    // Neither identifier is trusted: both reach a UUID column, and an unvalidated one makes the
+    // driver raise, turning a caller mistake into a 500 that names an internal error class.
+    parseIdParam(employeeId, 'employeeId')
+    parseIdParam(documentId, 'documentId')
     const db = getDb()
 
     const document = await db.employeeDocument.findFirst({
@@ -214,6 +219,7 @@ export function createDocumentDownloadService({
       ipAddress = null,
       userAgent = null,
     }) {
+      parseIdParam(employeeId, 'employeeId')
       const db = getDb()
 
       const employee = await db.employee.findFirst({

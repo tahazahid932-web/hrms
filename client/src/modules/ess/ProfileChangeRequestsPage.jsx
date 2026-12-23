@@ -1,11 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   fetchProfileChangeOptions,
   fetchProfileChangeRequests,
   submitProfileChangeRequest,
 } from '../../api/ess.js'
-import { ESS_ROUTES } from '../../ess/paths.js'
 import {
   PROFILE_CHANGE_STATUS_OPTIONS,
   describeProfileChangeFields,
@@ -15,8 +13,16 @@ import { ESS_STATUS } from '../../ess/viewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
 import { useSelfEmployment } from '../../hooks/useSelfEmployment.js'
-import { EssFailure, EssLoading } from './EssStates.jsx'
+import DataTable from '../../components/data/DataTable.jsx'
+import PaginationBar from '../../components/data/PaginationBar.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
+import Select from '../../components/ui/Select.jsx'
+import TextField from '../../components/ui/TextField.jsx'
+import Textarea from '../../components/ui/Textarea.jsx'
 import { StatusPill } from './AttendanceUi.jsx'
+import { EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 
 /**
  * Profile change requests (ESS-06).
@@ -54,63 +60,50 @@ function FieldCatalogue({ catalogue, form, errors, disabled, onChange }) {
 
   return (
     <>
-      <div className="att-form__row">
-        <div className="att-form__field">
-          <label htmlFor="pc-field">Detail to change</label>
-          <select
-            id="pc-field"
-            value={form.fieldKey}
-            onChange={onChange('fieldKey')}
-            aria-invalid={errors.fieldKey ? 'true' : undefined}
-            disabled={disabled}
-          >
-            <option value="">Choose a detail</option>
-            {catalogue.groups.map((group) => (
-              <optgroup key={group.id} label={group.label}>
-                {group.fields.map((field) => (
-                  <option key={field.fieldKey} value={field.fieldKey} disabled={!field.canRequest}>
-                    {field.label}
-                    {field.isPending ? ' — awaiting a decision' : ''}
-                    {field.canRequest ? '' : field.isPending ? '' : ' — not available'}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          {errors.fieldKey ? <p className="att-form__error">{errors.fieldKey}</p> : null}
-        </div>
-
-        <div className="att-form__field">
-          <label htmlFor="pc-value">Value you would like on record</label>
-          <input
-            id="pc-value"
-            type="text"
-            maxLength={300}
-            value={form.proposedValue}
-            onChange={onChange('proposedValue')}
-            aria-invalid={errors.proposedValue ? 'true' : undefined}
-            disabled={disabled || selected === undefined}
-          />
-          {errors.proposedValue ? <p className="att-form__error">{errors.proposedValue}</p> : null}
-          {selected === undefined ? null : (
-            <p className="att-form__hint">Currently on record: {selected.currentValueLabel}</p>
-          )}
-        </div>
-      </div>
-
-      <div className="att-form__field">
-        <label htmlFor="pc-reason">Why the change is needed</label>
-        <textarea
-          id="pc-reason"
-          rows={3}
-          maxLength={500}
-          value={form.reason}
-          onChange={onChange('reason')}
-          aria-invalid={errors.reason ? 'true' : undefined}
+      <div className="ess-form__row">
+        <Select
+          label="Detail to change"
+          value={form.fieldKey}
+          onChange={onChange('fieldKey')}
+          error={errors.fieldKey ?? null}
           disabled={disabled}
+        >
+          <option value="">Choose a detail</option>
+          {catalogue.groups.map((group) => (
+            <optgroup key={group.id} label={group.label}>
+              {group.fields.map((field) => (
+                <option key={field.fieldKey} value={field.fieldKey} disabled={!field.canRequest}>
+                  {field.label}
+                  {field.isPending ? ' — awaiting a decision' : ''}
+                  {field.canRequest ? '' : field.isPending ? '' : ' — not available'}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+
+        <TextField
+          label="Value you would like on record"
+          maxLength={300}
+          value={form.proposedValue}
+          onChange={onChange('proposedValue')}
+          error={errors.proposedValue ?? null}
+          hint={
+            selected === undefined ? null : `Currently on record: ${selected.currentValueLabel}`
+          }
+          disabled={disabled || selected === undefined}
         />
-        {errors.reason ? <p className="att-form__error">{errors.reason}</p> : null}
       </div>
+
+      <Textarea
+        label="Why the change is needed"
+        rows={3}
+        maxLength={500}
+        value={form.reason}
+        onChange={onChange('reason')}
+        error={errors.reason ?? null}
+        disabled={disabled}
+      />
     </>
   )
 }
@@ -147,7 +140,7 @@ function ProfileChangeForm({ catalogue, onSubmitted }) {
   }
 
   return (
-    <form className="att-form" onSubmit={onSubmit} noValidate>
+    <form className="ess-form" onSubmit={onSubmit} noValidate>
       <FieldCatalogue
         catalogue={catalogue}
         form={form}
@@ -156,84 +149,84 @@ function ProfileChangeForm({ catalogue, onSubmitted }) {
         onChange={onChange}
       />
 
-      <p className="att-form__hint">
+      <p className="org-page__hint">
         A request is not an edit. Nothing changes on your record until Human Resources approves it,
         and only the details offered above can be requested.
       </p>
 
-      <div className="att-form__actions">
-        <button type="submit" className="ess-action ess-action--primary" disabled={submit.pending}>
-          {submit.pending ? 'Sending…' : 'Send change request'}
-        </button>
+      <div className="ess-form__actions">
+        <Button type="submit" loading={submit.pending}>
+          Send change request
+        </Button>
       </div>
 
       {submit.failure !== null ? (
-        <p className="att-message att-message--error" role="alert">
+        <InlineNotice tone="danger" attention>
           {submit.failure.message}
-        </p>
+        </InlineNotice>
       ) : null}
 
-      {notice !== null ? (
-        <p className="att-message att-message--ok" role="status">
-          {notice}
-        </p>
-      ) : null}
+      {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
     </form>
   )
 }
 
-function RequestList({ rows }) {
-  if (rows.length === 0) {
-    return <p className="ess-empty">You have sent no change requests in this view.</p>
-  }
-
-  return (
-    <ul className="ess-document-list">
-      {rows.map((row) => (
-        <li className="ess-document" key={row.key}>
-          <header className="ess-document__header">
-            <div>
-              <h3 className="ess-document__title">{row.fieldLabel}</h3>
-              {row.submittedOn === null ? null : (
-                <p className="ess-document__type">Sent {row.submittedOn}</p>
-              )}
-            </div>
-            <StatusPill status={row.status.toLowerCase()} label={row.statusLabel} />
-          </header>
-
-          <dl className="ess-document__facts">
-            <div>
-              <dt>On record</dt>
-              <dd>{row.currentValue}</dd>
-            </div>
-            <div>
-              <dt>Requested</dt>
-              <dd>{row.proposedValue}</dd>
-            </div>
-            {row.decidedOn === null ? null : (
-              <div>
-                <dt>Decided</dt>
-                <dd>{row.decidedOn}</dd>
-              </div>
-            )}
-            {row.appliedOn === null ? null : (
-              <div>
-                <dt>Applied</dt>
-                <dd>{row.appliedOn}</dd>
-              </div>
-            )}
-          </dl>
-
-          <p className="ess-document__note">Reason given: {row.reason}</p>
-
-          {row.decisionComment === null ? null : (
-            <p className="ess-document__note">Reviewer note: {row.decisionComment}</p>
-          )}
-        </li>
-      ))}
-    </ul>
-  )
-}
+const COLUMNS = Object.freeze([
+  {
+    key: 'field',
+    header: 'Detail',
+    width: '200px',
+    render: (row) => (
+      <span className="org-cell">
+        {row.fieldLabel}
+        <span className="org-cell__meta">
+          {row.submittedOn === null ? 'Sent' : `Sent ${row.submittedOn}`}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    width: '150px',
+    render: (row) => <StatusPill status={row.status.toLowerCase()} label={row.statusLabel} />,
+  },
+  {
+    key: 'values',
+    header: 'On record / requested',
+    render: (row) => (
+      <span className="org-cell">
+        Requested: {row.proposedValue}
+        <span className="org-cell__meta">On record: {row.currentValue}</span>
+      </span>
+    ),
+  },
+  {
+    key: 'decided',
+    header: 'Decided / applied',
+    width: '200px',
+    render: (row) => (
+      <span className="org-cell">
+        {row.decidedOn ?? 'Not decided yet'}
+        {row.appliedOn === null ? null : (
+          <span className="org-cell__meta">Applied {row.appliedOn}</span>
+        )}
+      </span>
+    ),
+  },
+  {
+    key: 'notes',
+    header: 'Reason / reviewer',
+    render: (row) => (
+      <span className="org-cell">
+        {row.reason}
+        {row.decisionComment === null ? null : (
+          <span className="org-cell__meta">Reviewer note: {row.decisionComment}</span>
+        )}
+      </span>
+    ),
+  },
+])
 
 function ProfileChangeRequestsPage() {
   const [status, setStatus] = useState('')
@@ -258,59 +251,47 @@ function ProfileChangeRequestsPage() {
   }, [reloadOptions, reloadList])
 
   return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.PROFILE}>Back to my profile</Link>
-      </p>
-
-      <section className="panel ess-section">
-        <h2 className="panel__title">Ask for a change</h2>
-        <p className="panel__text">
-          Contact details, your home address and your emergency contact can be requested here.
-          Human Resources reviews each request; job details and employment information cannot be
-          requested from this screen.
-        </p>
-
+    <div className="org-page">
+      <Card
+        title="Ask for a change"
+        description="Contact details, your home address and your emergency contact can be requested here. Human Resources reviews each request; job details and employment information cannot be requested from this screen."
+      >
         {employment.terminated ? (
-          <p className="ess-empty">
+          <InlineNotice tone="warning">
             Your employment has ended, so no new change can be requested. Your history below stays
             visible.
-          </p>
+          </InlineNotice>
         ) : options.status === ESS_STATUS.ERROR && options.failure !== null ? (
           <EssFailure failure={options.failure} onRetry={options.reload} />
         ) : options.status === ESS_STATUS.READY && catalogue.any === 0 ? (
-          <p className="ess-empty">There is nothing on your record that can be requested here.</p>
+          <EssEmpty title="There is nothing on your record that can be requested here." />
         ) : options.status === ESS_STATUS.READY ? (
           <ProfileChangeForm catalogue={catalogue} onSubmitted={reloadAll} />
         ) : (
           <EssLoading label="Loading the details you can change" />
         )}
-      </section>
+      </Card>
 
-      <section className="panel ess-section">
-        <h2 className="panel__title">My change requests</h2>
-
-        <div className="att-filter">
-          <div className="att-filter__field">
-            <label htmlFor="pc-status">Status</label>
-            <select
-              id="pc-status"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value)
-                setPage(1)
-              }}
-            >
-              {PROFILE_CHANGE_STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {list.status === ESS_STATUS.LOADING ? <EssLoading label="Loading your change requests" /> : null}
+      <Card
+        title="My change requests"
+        description="Each request, the answer it received and whether it has been applied to your record."
+        actions={
+          <Select
+            label="Status"
+            labelHidden
+            options={PROFILE_CHANGE_STATUS_OPTIONS}
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value)
+              setPage(1)
+            }}
+            className="ess-filter__field"
+          />
+        }
+      >
+        {list.status === ESS_STATUS.LOADING ? (
+          <EssLoading label="Loading your change requests" />
+        ) : null}
 
         {list.status === ESS_STATUS.ERROR && list.failure !== null ? (
           <EssFailure failure={list.failure} onRetry={list.reload} />
@@ -318,32 +299,27 @@ function ProfileChangeRequestsPage() {
 
         {list.status === ESS_STATUS.READY ? (
           <>
-            <RequestList rows={requests.rows} />
+            <DataTable
+              columns={COLUMNS}
+              rows={requests.rows}
+              rowKey="key"
+              caption="The changes you have asked for, newest first."
+              dense
+              emptyState={
+                <EssEmpty
+                  variant="filtered"
+                  title="No change requests in this view"
+                  description="A request you send from the form above appears here with its decision."
+                />
+              }
+            />
 
-            {requests.pagination.label === null ? null : (
-              <nav className="ess-pagination" aria-label="Change request pages">
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                  disabled={!requests.pagination.hasPreviousPage}
-                >
-                  Previous
-                </button>
-                <span className="ess-pagination__label">{requests.pagination.label}</span>
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={!requests.pagination.hasNextPage}
-                >
-                  Next
-                </button>
-              </nav>
+            {requests.pagination.page === null ? null : (
+              <PaginationBar pagination={requests.pagination} onPageChange={setPage} />
             )}
           </>
         ) : null}
-      </section>
+      </Card>
     </div>
   )
 }

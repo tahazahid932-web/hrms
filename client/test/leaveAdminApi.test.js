@@ -4,6 +4,7 @@ import { QueryError } from '../src/lib/query.js'
 import {
   LEAVE_SORT_FIELDS,
   adjustLeaveBalance,
+  approveCancellationRequest,
   approveLeaveRequest,
   assessLeavePolicy,
   cancelLeaveRequest,
@@ -13,6 +14,7 @@ import {
   expireLeaveCarryForward,
   fetchApprovalQueue,
   fetchAttendanceProjection,
+  fetchCancellationRequests,
   fetchEmployeeBalances,
   fetchLeaveCalendar,
   fetchLeaveLiability,
@@ -24,6 +26,7 @@ import {
   openLeaveBalance,
   reconcileLeaveAccrual,
   rebuildLeaveAccrual,
+  rejectCancellationRequest,
   rejectLeaveRequest,
   requestLeaveChanges,
   runLeaveAccrual,
@@ -41,7 +44,12 @@ import { bodyOf, jsonResponse, pathOf, withStubbedFetch } from './support/fetchS
  * than a nonce, and a balance's cache verdict must be reported rather than resolved by the client.
  */
 
-const emptyPage = { success: true, data: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }
+const emptyPage = {
+  success: true,
+  applications: [],
+  total: 0,
+  pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+}
 
 test('the queue is cursor-based: the cursor is sent back untouched', async () => {
   await withStubbedFetch(
@@ -111,6 +119,39 @@ test('the request list pages and sorts by the columns the server allows', async 
       assert.equal(search.get('sort'), 'startDate')
       assert.equal(search.get('pageSize'), '100')
       assert.deepEqual([...LEAVE_SORT_FIELDS], ['startDate', 'submittedAt', 'status', 'createdAt'])
+    },
+  )
+})
+
+test('the request list reads the rows the endpoint names, not a `data` member it never sends', async () => {
+  await withStubbedFetch(
+    () =>
+      jsonResponse(200, {
+        success: true,
+        applications: [{ id: 'app-1' }, { id: 'app-2' }],
+        total: 2,
+        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
+      }),
+    async () => {
+      const page = await fetchLeaveRequests({ pageSize: 20 })
+
+      assert.equal(page.data.length, 2, 'both applications survive')
+      assert.deepEqual(
+        page.data.map((row) => row.id),
+        ['app-1', 'app-2'],
+      )
+      assert.equal(page.pagination.total, 2)
+    },
+  )
+})
+
+test('the request list reports an empty page rather than inventing rows', async () => {
+  await withStubbedFetch(
+    () => jsonResponse(200, { success: true, applications: [], total: 0, pagination: { page: 1, pageSize: 20, total: 0 } }),
+    async () => {
+      const page = await fetchLeaveRequests()
+
+      assert.deepEqual(page.data, [])
     },
   )
 })
@@ -369,6 +410,38 @@ test('an override assigns a policy to an employee; it is not a day adjustment', 
       assert.equal(pathOf(calls[0]), '/leave/overrides')
       assert.deepEqual(bodyOf(calls[0]), body)
       assert.equal(Object.hasOwn(bodyOf(calls[0]), 'days'), false, 'days belong to /leave/balances/adjust')
+    },
+  )
+})
+
+test('the cancellation queue is page-based and its rows live under `requests`', async () => {
+  await withStubbedFetch(
+    () =>
+      jsonResponse(200, {
+        success: true,
+        data: { requests: [{ id: 'cr-1', status: 'PENDING' }], pagination: { page: 1, pageSize: 20, total: 1 } },
+      }),
+    async (calls) => {
+      const page = await fetchCancellationRequests({ status: 'PENDING', page: 2, pageSize: 10 })
+
+      assert.equal(pathOf(calls[0]), '/leave/cancellation-requests?status=PENDING&page=2&pageSize=10')
+      assert.equal(page.requests.length, 1)
+      assert.equal(Object.hasOwn(page, 'data'), false, 'the array key is `requests`, not `data`')
+    },
+  )
+})
+
+test('a cancellation decision sends the comment only when there is one', async () => {
+  await withStubbedFetch(
+    () => jsonResponse(200, { success: true, data: { id: 'cr-1', status: 'APPROVED' } }),
+    async (calls) => {
+      await approveCancellationRequest('cr-1', { comment: 'The employee moved the trip' })
+      await rejectCancellationRequest('cr-1')
+
+      assert.equal(pathOf(calls[0]), '/leave/cancellation-requests/cr-1/approve')
+      assert.deepEqual(bodyOf(calls[0]), { comment: 'The employee moved the trip' })
+      assert.equal(pathOf(calls[1]), '/leave/cancellation-requests/cr-1/reject')
+      assert.deepEqual(bodyOf(calls[1]), {}, 'an absent comment is omitted rather than sent as null')
     },
   )
 })

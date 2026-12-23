@@ -2,12 +2,24 @@ import http from 'node:http'
 import app from './app.js'
 import { env } from './config/env.js'
 import { applyHttpLimits, registerShutdownHandlers } from './server.js'
+import { localStorage } from './storage/localStorage.service.js'
 import { checkDatabaseConnection } from './utils/prisma.js'
 
 // `http.createServer` rather than `app.listen`: the socket timeouts below live on the server, and
 // `app.listen` hides it.
 const server = http.createServer(app)
 applyHttpLimits(server)
+
+// Employee documents are written to a directory that is git-ignored, so it is absent on a fresh
+// checkout. Provisioning it here makes an unusable upload directory a start-up failure with a
+// readable message instead of a `500` on the first upload.
+localStorage
+  .ensureRoot()
+  .then((root) => console.log(`[uploads] storage ready at ${root}`))
+  .catch((error) => {
+    console.error(`[uploads] Cannot use the upload directory: ${error.message}`)
+    process.exit(1)
+  })
 
 server.listen(env.port, () => {
   console.log(

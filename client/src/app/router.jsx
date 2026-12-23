@@ -8,7 +8,9 @@ import { dashboardRoutes } from './routes/dashboardRoutes.jsx'
 import { devRoutes } from './routes/devRoutes.jsx'
 import { employeeRoutes } from './routes/employeeRoutes.jsx'
 import { essRoutes } from './routes/essRoutes.jsx'
+import { leaveRoutes } from './routes/leaveRoutes.jsx'
 import { organisationRoutes } from './routes/organisationRoutes.jsx'
+import { peopleRoutes } from './routes/peopleRoutes.jsx'
 import { publicRoutes } from './routes/publicRoutes.jsx'
 import { scheduleRoutes } from './routes/scheduleRoutes.jsx'
 import { notFoundRoute } from './routes/systemRoutes.jsx'
@@ -22,9 +24,9 @@ import { notFoundRoute } from './routes/systemRoutes.jsx'
  * - **auth** — the sign-in and mandatory-password-change screens, for a session in that state;
  * - **protected** — everything else, behind `RequireAuth` and inside `AppLayout`. The layout renders
  *   the sidebar, the header, the breadcrumbs and the page header from each route's `handle`, and the
- *   screen itself in the outlet. It holds six groups: the admin dashboards, employee self-service,
- *   organisation structure, the employee directory, attendance administration and schedule
- *   configuration;
+ *   screen itself in the outlet. It holds eight groups: the admin dashboards, employee self-service,
+ *   organisation structure, the employee directory and its review queue, attendance administration,
+ *   schedule configuration and leave administration;
  * - **system** — the 404, inside the shell so a signed-in user keeps their navigation;
  * - **dev** — the design-system gallery, present only in a development build.
  *
@@ -47,8 +49,10 @@ export const router = createBrowserRouter([
           ...essRoutes,
           ...organisationRoutes,
           ...employeeRoutes,
+          ...peopleRoutes,
           ...attendanceRoutes,
           ...scheduleRoutes,
+          ...leaveRoutes,
           notFoundRoute,
         ],
       },

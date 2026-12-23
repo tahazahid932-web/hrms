@@ -321,6 +321,7 @@ export function createAttendanceCorrectionService({
 
     /** An employee withdraws their own request while it is still pending. */
     async cancel({ employee, id, actor = {} }) {
+      parseIdParam(id)
       const db = getDb()
       const now = clock()
 

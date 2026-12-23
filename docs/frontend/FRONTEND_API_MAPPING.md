@@ -186,6 +186,28 @@ The rule for the dashboards: **each panel declares its own permission and its ow
 without `employee.read` (OPERATIONS_MANAGER) sees the attendance panel and not the headcount panel,
 without an error.
 
+### 4.4.1 Which dashboard an account lands on
+
+`GET /dashboard/summary` is the same for every role; the *screen* that reads it is not. Resolution is
+client-side and comes from the capability block `/auth/me` already returns — no extra request:
+
+| Route | Screen | Audience |
+|---|---|---|
+| `/admin/dashboard` | `AdminDashboard` | `SYSTEM_ADMIN` |
+| `/hr/dashboard` | `HrAdminDashboard` | `HR_ADMIN` |
+| `/hr-manager/dashboard` | `HrManagerDashboard` | `HR_MANAGER` |
+| `/operations/dashboard` | `OperationsDashboard` | `OPERATIONS_MANAGER` |
+| `/department/dashboard` | `DepartmentDashboard` | `DEPARTMENT_MANAGER` |
+| `/employee/dashboard` | `EmployeeDashboard` | any account that owns an employee record |
+| `/dashboard` | `DashboardAccessPage` | no role, unknown role, or an unresolvable conflict |
+
+`resolveDashboard` (`client/src/access/dashboards.js`) is the only place that decides, and the router
+guard, the sidebar's `Dashboard` link and `LandingPage` all read it. Each role dashboard asks
+`GET /dashboard/summary` for the sections it actually renders, so a screen never shows a cascade of
+permission notices for sections it does not want: `/operations/dashboard` asks for `attendanceToday`
+alone and gets "1 of 1 sections". See AGENTS.md, "Role-aware landing dashboards", for the guard and
+conflict rules.
+
 ### 4.5 Organisation structure (32 endpoints)
 
 All six entities below share one envelope, one 404 rule, and one `isActive` convention: a record is
@@ -771,7 +793,7 @@ these exist**. If any of them appears in the UI before it exists in the server, 
 | P4 | `GET /users`, `POST /users/:id/deactivate`, `POST /users/:id/reset-password` | Administration | `User` + `auth.service.resetPasswordByAdministrator` already exist |
 | P5 | `GET /roles`, `GET /permissions`, `POST /users/:id/role-assignments`, `DELETE /role-assignments/:id` | Role administration | `rbac.service` already implements the mutations |
 | P6 | `GET /approvals/requests/:id` (steps, actions, delegation) | Approval progress display | Engine tables exist |
-| P7 | **Shipped for two sections.** `GET /dashboard/summary` | One call for the dashboards | `workforce` and `leave` today; further keys are added server-side as their modules ship |
+| P7 | **Shipped for seven sections.** `GET /dashboard/summary` | One call for the dashboards | `workforce`, `attendanceToday`, `leave`, `leaveCancellations`, `attendanceCorrections`, `profileChanges`, `leaveBalances`, each gated by the permission of the screen it counts and omitted with a reason otherwise; further keys are added server-side as their modules ship |
 | P8 | `GET /search?q&types` | Global search | Replaces the disabled topbar input |
 | P9 | Payroll, assets, helpdesk, rooms, visitors, announcements, training, performance, AI | The remaining product surface | New domains; no model exists for most |
 

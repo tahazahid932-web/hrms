@@ -45,20 +45,4 @@ export function businessToday(now = new Date()) {
   return `${year}-${month}-${day}`
 }
 
-/**
- * The calendar date of a validated `@db.Date` value, as `YYYY-MM-DD`.
- *
- * The shared validator returns UTC midnight, so the UTC date is the calendar date the client sent.
- *
- * @param {Date} date
- * @returns {string}
- */
-export function isoDateOf(date) {
-  if (Number.isNaN(date.getTime())) throw new TypeError('Invalid date')
-
-  const year = String(date.getUTCFullYear()).padStart(4, '0')
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(date.getUTCDate()).padStart(2, '0')
-
-  return `${year}-${month}-${day}`
-}
+export { isoDateOf } from './isoDate.js'

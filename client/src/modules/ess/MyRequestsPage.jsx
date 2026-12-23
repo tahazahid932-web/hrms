@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { cancelCorrection } from '../../api/attendance.js'
 import { fetchRequests } from '../../api/ess.js'
 import { withdrawRequest } from '../../api/leave.js'
-import { ESS_ROUTES, requestDetailPath } from '../../ess/paths.js'
+import { requestDetailPath } from '../../ess/paths.js'
 import {
   REQUEST_STATUS_OPTIONS,
   REQUEST_TYPE,
@@ -14,8 +14,14 @@ import { ESS_STATUS } from '../../ess/viewModel.js'
 import { useEssAction } from '../../hooks/useEssAction.js'
 import { useEssResource } from '../../hooks/useEssResource.js'
 import { useSelfEmployment } from '../../hooks/useSelfEmployment.js'
-import { EssFailure, EssLoading } from './EssStates.jsx'
+import DataTable from '../../components/data/DataTable.jsx'
+import FilterBar from '../../components/data/FilterBar.jsx'
+import PaginationBar from '../../components/data/PaginationBar.jsx'
+import Button from '../../components/ui/Button.jsx'
+import Card from '../../components/ui/Card.jsx'
+import InlineNotice from '../../components/ui/InlineNotice.jsx'
 import { StatusPill } from './AttendanceUi.jsx'
+import { EssEmpty, EssFailure, EssLoading } from './EssStates.jsx'
 
 /**
  * My Requests (ESS-04).
@@ -37,17 +43,34 @@ const TYPE_FILTERS = Object.freeze([
 
 const STATUS_FILTERS = Object.freeze([{ value: '', label: 'Any status' }, ...REQUEST_STATUS_OPTIONS])
 
-function RequestList({ rows, onChanged, readOnly }) {
-  const cancelCorrectionRequest = useEssAction(cancelCorrection)
-  const withdrawLeave = useEssAction(withdrawRequest)
+const FILTERS = Object.freeze([
+  { key: 'type', label: 'Type', type: 'select', options: TYPE_FILTERS, width: '190px' },
+  { key: 'status', label: 'Status', type: 'select', options: STATUS_FILTERS, width: '190px' },
+  { key: 'from', label: 'From', type: 'date', width: '160px' },
+  { key: 'to', label: 'To', type: 'date', width: '160px' },
+])
+
+function MyRequestsPage() {
+  const [values, setValues] = useState({ type: '', status: '', from: '', to: '' })
+  const [page, setPage] = useState(1)
   const [notice, setNotice] = useState(null)
 
-  if (rows.length === 0) {
-    return <p className="ess-empty">You have no requests in this view.</p>
-  }
+  const loader = useCallback(
+    () => fetchRequests({ type: values.type, status: values.status, from: values.from, to: values.to, page }),
+    [values.type, values.status, values.from, values.to, page],
+  )
 
-  const failure = cancelCorrectionRequest.failure ?? withdrawLeave.failure
-  const pending = cancelCorrectionRequest.pending || withdrawLeave.pending
+  const { status: loadStatus, data, failure, reload } = useEssResource(loader)
+  const employment = useSelfEmployment()
+  const list = useMemo(() => describeRequests(data), [data])
+
+  const withdrawLeave = useEssAction(withdrawRequest)
+  const cancelCorrectionRequest = useEssAction(cancelCorrection)
+
+  const changeFilters = (patch) => {
+    setValues((current) => ({ ...current, ...Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, value ?? ''])) }))
+    setPage(1)
+  }
 
   const withdraw = async (row) => {
     setNotice(null)
@@ -62,178 +85,115 @@ function RequestList({ rows, onChanged, readOnly }) {
     setNotice(
       row.type === REQUEST_TYPE.LEAVE ? 'Your leave request was withdrawn.' : 'Your correction was withdrawn.',
     )
-    onChanged()
+    reload()
   }
+
+  const pending = withdrawLeave.pending || cancelCorrectionRequest.pending
+  const actionFailure = withdrawLeave.failure ?? cancelCorrectionRequest.failure
+
+  const columns = [
+    {
+      key: 'title',
+      header: 'Request',
+      render: (row) => (
+        <span className="org-cell">
+          {requestDetailPath(row.request) === null ? (
+            row.title
+          ) : (
+            <Link className="u-link" to={requestDetailPath(row.request)}>
+              {row.title}
+            </Link>
+          )}
+          <span className="org-cell__meta">{row.lines.join(' · ') || '—'}</span>
+        </span>
+      ),
+    },
+    { key: 'type', header: 'Type', width: '170px', render: (row) => row.typeLabel },
+    {
+      key: 'status',
+      header: 'Status',
+      width: '190px',
+      render: (row) => (
+        <span className="org-cell">
+          <StatusPill status={row.status} label={row.statusLabel} />
+          {row.approval !== null && row.approval.stepName !== null ? (
+            <span className="org-cell__meta">
+              Waiting at {row.approval.stepName}
+              {row.approval.progress === null ? '' : ` · ${row.approval.progress}`}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      key: 'dates',
+      header: 'Day',
+      width: '180px',
+      render: (row) =>
+        row.dateLabel === null ? (
+          '—'
+        ) : (
+          <span className="org-cell">
+            {row.dateLabel}
+            <span className="org-cell__meta">{row.weekdayLabel ?? '—'}</span>
+          </span>
+        ),
+    },
+    {
+      key: 'history',
+      header: 'Submitted / decided',
+      width: '200px',
+      render: (row) => (
+        <span className="org-cell">
+          {row.submittedOn ?? '—'}
+          <span className="org-cell__meta">
+            {row.decidedOn === null ? 'Not decided yet' : `Decided ${row.decidedOn}`}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      width: '160px',
+      render: (row) =>
+        row.request.canWithdraw === true && !employment.terminated ? (
+          <Button variant="secondary" size="sm" loading={pending} onClick={() => withdraw(row)}>
+            Withdraw
+          </Button>
+        ) : null,
+    },
+  ]
 
   return (
-    <>
-      {failure !== null ? (
-        <p className="att-message att-message--error" role="alert">
-          {failure.message}
-        </p>
-      ) : null}
-      {notice !== null ? (
-        <p className="att-message att-message--ok" role="status">
-          {notice}
-        </p>
-      ) : null}
-
-      <ul className="ess-request-list">
-        {rows.map((row) => {
-          const detailPath = requestDetailPath(row.request)
-
-          return (
-            <li className="ess-request" key={row.key}>
-              <header className="ess-request__header">
-                <div>
-                  <p className="ess-request__type">{row.typeLabel}</p>
-                  <h3 className="ess-request__title">{row.title}</h3>
-                  {row.lines.length > 0 ? (
-                    <p className="ess-request__meta">{row.lines.join(' · ')}</p>
-                  ) : null}
-                </div>
-                <StatusPill status={row.status} label={row.statusLabel} />
-              </header>
-
-              {row.approval !== null && row.approval.stepName !== null ? (
-                <p className="ess-request__approval">
-                  Waiting at {row.approval.stepName}
-                  {row.approval.progress === null ? '' : ` · ${row.approval.progress}`}
-                </p>
-              ) : null}
-
-              <dl className="ess-request__dates">
-                {row.reference !== null ? (
-                  <div>
-                    <dt>Reference</dt>
-                    <dd>{row.reference}</dd>
-                  </div>
-                ) : null}
-                {row.dateLabel !== null ? (
-                  <div>
-                    <dt>Working day</dt>
-                    <dd>
-                      {row.dateLabel}
-                      {row.weekdayLabel === null ? '' : ` · ${row.weekdayLabel}`}
-                    </dd>
-                  </div>
-                ) : null}
-                {row.submittedOn !== null ? (
-                  <div>
-                    <dt>Submitted</dt>
-                    <dd>{row.submittedOn}</dd>
-                  </div>
-                ) : null}
-                {row.decidedOn !== null ? (
-                  <div>
-                    <dt>Decided</dt>
-                    <dd>{row.decidedOn}</dd>
-                  </div>
-                ) : null}
-              </dl>
-
-              <div className="ess-request__actions">
-                {detailPath !== null ? (
-                  <Link className="ess-action" to={detailPath}>
-                    View details
-                  </Link>
-                ) : null}
-                {row.request.canWithdraw === true && !readOnly ? (
-                  <button
-                    type="button"
-                    className="ess-action"
-                    disabled={pending}
-                    onClick={() => withdraw(row)}
-                  >
-                    {pending ? 'Withdrawing…' : 'Withdraw'}
-                  </button>
-                ) : null}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </>
-  )
-}
-
-function MyRequestsPage() {
-  const [type, setType] = useState('')
-  const [status, setStatus] = useState('')
-  const [range, setRange] = useState({ from: '', to: '' })
-  const [page, setPage] = useState(1)
-
-  const loader = useCallback(
-    () => fetchRequests({ type, status, from: range.from, to: range.to, page }),
-    [type, status, range.from, range.to, page],
-  )
-
-  const { status: loadStatus, data, failure, reload } = useEssResource(loader)
-  const employment = useSelfEmployment()
-  const list = useMemo(() => describeRequests(data), [data])
-
-  const changeFilter = (setter) => (event) => {
-    setter(event.target.value)
-    setPage(1)
-  }
-
-  const changeRange = (field) => (event) => {
-    setRange((current) => ({ ...current, [field]: event.target.value }))
-    setPage(1)
-  }
-
-  return (
-    <div className="ess-page">
-      <p className="ess-back">
-        <Link to={ESS_ROUTES.DASHBOARD}>Back to dashboard</Link>
-      </p>
-
-      <section className="panel ess-section">
-        <h2 className="panel__title">My requests</h2>
-        <p className="panel__text">
-          Every leave application and attendance correction you have raised, newest first. Leave
-          approvals are shown as your organization records them; a correction is reviewed directly.
-        </p>
-
+    <div className="org-page">
+      <Card
+        title="My requests"
+        description="Every leave application and attendance correction you have raised, newest first. Leave approvals are shown as your organization records them; a correction is reviewed directly."
+      >
         {employment.terminated ? (
-          <p className="ess-empty">
+          <InlineNotice tone="warning">
             Your employment has ended. Your requests stay visible and nothing here can be withdrawn.
-          </p>
+          </InlineNotice>
         ) : null}
 
-        <div className="att-filter">
-          <div className="att-filter__field">
-            <label htmlFor="req-type">Type</label>
-            <select id="req-type" value={type} onChange={changeFilter(setType)}>
-              {TYPE_FILTERS.map((filter) => (
-                <option key={filter.value} value={filter.value}>
-                  {filter.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <FilterBar
+          filters={FILTERS}
+          values={values}
+          onChange={changeFilters}
+          onClear={() => {
+            setValues({ type: '', status: '', from: '', to: '' })
+            setPage(1)
+          }}
+        />
 
-          <div className="att-filter__field">
-            <label htmlFor="req-status">Status</label>
-            <select id="req-status" value={status} onChange={changeFilter(setStatus)}>
-              {STATUS_FILTERS.map((filter) => (
-                <option key={filter.value} value={filter.value}>
-                  {filter.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="att-filter__field">
-            <label htmlFor="req-from">From</label>
-            <input id="req-from" type="date" value={range.from} onChange={changeRange('from')} />
-          </div>
-
-          <div className="att-filter__field">
-            <label htmlFor="req-to">To</label>
-            <input id="req-to" type="date" value={range.to} onChange={changeRange('to')} />
-          </div>
-        </div>
+        {actionFailure !== null ? (
+          <InlineNotice tone="danger" attention>
+            {actionFailure.message}
+          </InlineNotice>
+        ) : null}
+        {notice !== null ? <InlineNotice tone="success">{notice}</InlineNotice> : null}
 
         {loadStatus === ESS_STATUS.LOADING ? <EssLoading label="Loading your requests" /> : null}
 
@@ -243,32 +203,32 @@ function MyRequestsPage() {
 
         {loadStatus === ESS_STATUS.READY ? (
           <>
-            <RequestList rows={list.rows} onChanged={reload} readOnly={employment.terminated} />
+            <DataTable
+              columns={columns}
+              rows={list.rows}
+              rowKey="key"
+              caption="Your leave applications and attendance corrections in one list."
+              dense
+              emptyState={
+                <EssEmpty
+                  variant="filtered"
+                  title="No requests in this view"
+                  description="A request you raise from the leave or attendance screens appears here."
+                  action={
+                    <Button variant="secondary" size="sm" onClick={() => setValues({ type: '', status: '', from: '', to: '' })}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              }
+            />
 
-            {list.pagination.label === null ? null : (
-              <nav className="ess-pagination" aria-label="Request pages">
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => Math.max(current - 1, 1))}
-                  disabled={!list.pagination.hasPreviousPage}
-                >
-                  Previous
-                </button>
-                <span className="ess-pagination__label">{list.pagination.label}</span>
-                <button
-                  type="button"
-                  className="ess-action"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={!list.pagination.hasNextPage}
-                >
-                  Next
-                </button>
-              </nav>
+            {list.pagination.page === null ? null : (
+              <PaginationBar pagination={list.pagination} onPageChange={setPage} />
             )}
           </>
         ) : null}
-      </section>
+      </Card>
     </div>
   )
 }
